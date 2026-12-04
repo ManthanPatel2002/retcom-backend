@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(source .venv/bin/activate:*)",
+      "Bash(.venv/bin/python:*)",
+      "Bash(pip install:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(ruff:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./data/raw/**)"
+    ]
+  }
+}
