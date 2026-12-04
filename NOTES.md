@@ -1,5 +1,5 @@
 # Notes
-## Current goal
-- Project skeleton ready; define first feature.
-## Next steps
-1. Describe the finance app's purpose → fill docs/ARCHITECTURE.md
+## Done
+- 2026-12-04: FastAPI + Postgres (Docker) + Alembic; health, instruments, quotes endpoints; 18 tests.
+## Next
+- Price history tables; auth.

@@ -2,10 +2,18 @@
 name = "retcom-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+# Also needs the sibling stock-market package: pip install -e ../stock-market
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.13",
+    "pydantic-settings>=2.4",
+]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "httpx"]
 
 [build-system]
 requires = ["setuptools>=68"]
