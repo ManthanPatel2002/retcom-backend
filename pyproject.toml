@@ -14,6 +14,8 @@ dependencies = [
     "argon2-cffi==25.1.0",
     "pyjwt==2.15.1",
     "redis==8.2.0",
+    "anyio>=4.4",  # WebSocket task group (also a FastAPI dependency)
+    "anthropic==2.17.0",  # Ask Nakshatra (D4): backend-only Claude API calls, no tools
 ]
 
 [project.optional-dependencies]

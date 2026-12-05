@@ -37,6 +37,13 @@ def test_cookies_are_httponly_strict(api: TestClient) -> None:
     assert "password" not in r.text.lower()
 
 
+def _swap_refresh(api: TestClient, value: str) -> None:
+    """Replace the refresh cookie in place (same domain/path), so only one is sent."""
+    domain = next(c.domain for c in api.cookies.jar if c.name == "rc_refresh")
+    api.cookies.delete("rc_refresh", domain=domain, path="/api/v1/auth")
+    api.cookies.set("rc_refresh", value, domain=domain, path="/api/v1/auth")
+
+
 def test_refresh_reuse_kills_family(api: TestClient) -> None:
     make_user()
     h = login(api)
@@ -44,9 +51,9 @@ def test_refresh_reuse_kills_family(api: TestClient) -> None:
     assert api.post("/api/v1/auth/refresh", headers=h).status_code == 200
     h2 = {"X-CSRF-Token": api.cookies["rc_csrf"]}
     good = api.cookies.get("rc_refresh", path="/api/v1/auth")
-    api.cookies.set("rc_refresh", stolen or "", path="/api/v1/auth")
+    _swap_refresh(api, stolen or "")
     assert api.post("/api/v1/auth/refresh", headers=h2).status_code == 401
-    api.cookies.set("rc_refresh", good or "", path="/api/v1/auth")
+    _swap_refresh(api, good or "")
     api.cookies.set("rc_csrf", h2["X-CSRF-Token"])
     assert api.post("/api/v1/auth/refresh", headers=h2).status_code == 401  # family revoked
 

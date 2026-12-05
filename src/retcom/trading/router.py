@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
+from retcom_market.advisor import db as adb
 from retcom_market.sim.rules import IST
 from retcom_market.sim.types import Product
 from sqlalchemy import func, select
@@ -221,6 +222,17 @@ def order_out(o: M.Order) -> dict[str, Any]:
     }
 
 
+REC_TAG = re.compile(r"^rec:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def check_rec_tag(db: Session, tag: str) -> None:
+    """A "Paper trade it" order carries ``rec:<recommendation id>``; the id must exist."""
+    if not tag.startswith("rec:"):
+        return
+    if not REC_TAG.match(tag) or db.get(adb.Recommendation, tag[4:]) is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown recommendation.")
+
+
 class PlaceIn(_In):
     order: OrderIn
     client_key: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
@@ -231,6 +243,7 @@ async def place_order(
     account_id: str, body: PlaceIn, user: CurrentUser, db: SessionDep, bridge: BridgeDep
 ) -> dict[str, Any]:
     own_account(db, user, account_id)
+    check_rec_tag(db, body.order.tag)
     return await bridge.send(
         {
             "op": "place",

@@ -24,6 +24,8 @@ class FakeRedis:
     def __init__(self) -> None:
         self.kv: dict[str, str] = {}
         self.hashes: dict[str, dict[str, str]] = {}
+        self.ttls: dict[str, int] = {}
+        self.published: list[tuple[str, str]] = []
 
     async def get(self, k: str) -> str | None:
         return self.kv.get(k)
@@ -33,6 +35,33 @@ class FakeRedis:
 
     async def hset(self, name: str, mapping: dict[str, str]) -> None:
         self.hashes.setdefault(name, {}).update(mapping)
+
+    async def hgetall(self, name: str) -> dict[str, str]:
+        return dict(self.hashes.get(name, {}))
+
+    async def incr(self, k: str) -> int:
+        n = int(self.kv.get(k, "0")) + 1
+        self.kv[k] = str(n)
+        return n
+
+    async def expire(self, k: str, s: int) -> bool:
+        self.ttls[k] = s
+        return True
+
+    async def ttl(self, k: str) -> int:
+        return self.ttls.get(k, -2) if k in self.kv else -2
+
+    async def set(self, k: str, v: str, nx: bool = False, ex: int | None = None) -> bool:
+        if nx and k in self.kv:
+            return False
+        self.kv[k] = v
+        if ex is not None:
+            self.ttls[k] = ex
+        return True
+
+    async def publish(self, ch: str, msg: str) -> int:
+        self.published.append((ch, msg))
+        return 0
 
 
 class FakeBridge:
@@ -50,6 +79,14 @@ def md_tables(migrated_db: None) -> Iterator[None]:
     with eng.begin() as c:
         c.execute(text("CREATE SCHEMA IF NOT EXISTS md"))
     mdb.metadata.create_all(eng)
+    from retcom_market.advisor import db as adb
+    from retcom_market.news import db as ndb
+
+    with eng.begin() as c:
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS advisor"))
+        c.execute(text("CREATE SCHEMA IF NOT EXISTS news"))
+    adb.metadata.create_all(eng)
+    ndb.metadata.create_all(eng)
     yield
 
 

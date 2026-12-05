@@ -4,11 +4,19 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import ProgrammingError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from retcom.advisor_api.router import router as advisor_router
 from retcom.api import health, instruments, quotes
+from retcom.ask.router import router as ask_router
 from retcom.auth.router import router as auth_router
+from retcom.broker_api.router import router as broker_router
 from retcom.config import get_settings
+from retcom.market.router import router as market_ui_router
+from retcom.news_api.router import router as news_router
+from retcom.strategies_api.router import router as strategies_router
+from retcom.system.router import router as system_router
 from retcom.trading import market, ws
 from retcom.trading.router import router as trading_router
 
@@ -59,6 +67,12 @@ def create_app() -> FastAPI:
         log.exception("unhandled error on %s", request.url.path)  # details stay in server logs
         return JSONResponse({"detail": "Something went wrong."}, status_code=500)
 
+    @app.exception_handler(ProgrammingError)
+    async def schema_missing(request: Request, exc: ProgrammingError) -> JSONResponse:
+        # Usually a schema (advisor/news/md) not migrated in this database yet.
+        log.warning("database error on %s: %s", request.url.path, type(exc.orig).__name__)
+        return JSONResponse({"detail": "This data is not set up yet."}, status_code=503)
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         # Field locations + messages only; never echo the submitted values back.
@@ -74,6 +88,13 @@ def create_app() -> FastAPI:
     v1.include_router(auth_router)
     v1.include_router(trading_router)
     v1.include_router(market.router)
+    v1.include_router(system_router)
+    v1.include_router(market_ui_router)
+    v1.include_router(ask_router)
+    v1.include_router(advisor_router)
+    v1.include_router(strategies_router)
+    v1.include_router(news_router)
+    v1.include_router(broker_router)
     v1.include_router(ws.router)
     app.include_router(v1)
     return app

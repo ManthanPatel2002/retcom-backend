@@ -204,3 +204,21 @@ def test_market_search_chain_payoff_watchlists(api: TestClient, redis: FakeRedis
     lists = api.get("/api/v1/watchlists").json()
     assert lists[0]["items"] == [{"token": "2885", "symbol": "RELIANCE-EQ", "exchange": "NSE"}]
     assert bus.want_from_json(redis.hashes[bus.WANT]["watch:1"])[0].token == "2885"
+
+
+def test_rec_tag_must_name_a_known_recommendation(api: TestClient, bridge: FakeBridge) -> None:
+    make_user()
+    h = login(api)
+    aid = _account(api, h)
+    base = {"token": "2885", "side": "BUY", "qty": 1}
+    unknown = {"order": {**base, "tag": "rec:00000000-0000-0000-0000-000000000000"}}
+    r = api.post(f"/api/v1/accounts/{aid}/orders", headers=h, json=unknown)
+    assert r.status_code == 422
+    r = api.post(
+        f"/api/v1/accounts/{aid}/orders", headers=h, json={"order": {**base, "tag": "rec:bad"}}
+    )
+    assert r.status_code == 422
+    r = api.post(
+        f"/api/v1/accounts/{aid}/orders", headers=h, json={"order": {**base, "tag": "manual"}}
+    )
+    assert r.status_code == 201
