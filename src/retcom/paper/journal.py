@@ -124,7 +124,7 @@ def grade(t: Trip, plan: Plan | None) -> dict[str, Any]:
     if plan is None or plan.side != t.side:
         return {**base, "grade": "-", "note": "Manual trade: no plan to grade against."}
     risk_unit = abs(plan.entry - plan.stop)
-    if risk_unit == 0:
+    if risk_unit == 0 or plan.entry <= 0:
         return {**base, "grade": "-", "note": "Plan has no distance to the stop; cannot grade."}
     r = _q((avg_out - avg_in) * sign / risk_unit)
     base["r_multiple"] = str(r)
