@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from retcom_market import Exchange, MarketDataError, QuoteNotFoundError
 from retcom_market.providers import QuoteProvider, YahooQuoteProvider
 
+from retcom.auth.deps import CurrentUser
 from retcom.schemas import QuoteRead
 
 router = APIRouter(prefix="/quotes", tags=["quotes"])
@@ -16,6 +17,7 @@ def get_quote_provider() -> QuoteProvider:
 @router.get("/{symbol}", response_model=QuoteRead)
 def get_quote(
     symbol: str,
+    user: CurrentUser,
     provider: Annotated[QuoteProvider, Depends(get_quote_provider)],
     exchange: Exchange = Exchange.NSE,
 ) -> QuoteRead:

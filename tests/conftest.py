@@ -15,6 +15,9 @@ if not TEST_DB_URL:
 
 # App code must talk to the test DB, never the dev DB.
 os.environ["DATABASE_URL"] = TEST_DB_URL
+# Test-only signing key (random per run) and plain-http cookies for the TestClient.
+os.environ["JWT_SECRET"] = __import__("secrets").token_urlsafe(48)
+os.environ["COOKIE_SECURE"] = "false"
 
 from retcom.config import get_settings
 from retcom.db import get_engine
