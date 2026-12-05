@@ -5,8 +5,13 @@
 
 services:
   db:
-    image: postgres:17-alpine
+    # TimescaleDB (decision D1, 2026-12-05): hypertables + compression for market data (md schema).
+    # Same PG major (17) as before, so the existing volume keeps working.
+    image: timescale/timescaledb:2.32.2-pg17
     restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=timescaledb", "-c", "shared_buffers=384MB",
+              "-c", "timescaledb.telemetry_level=off"]
+    mem_limit: 1536m
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
@@ -21,6 +26,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  # Redis (decision D2): tick fan-out, shared rate limiter, quote cache. Not persisted.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "200mb",
+              "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:?set in .env}"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} --no-auth-warning ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in .env}
 
   api:
     build:

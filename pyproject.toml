@@ -10,10 +10,14 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
     "pydantic-settings>=2.4",
+    # Paper trading platform (2026-12-05)
+    "argon2-cffi==25.1.0",
+    "pyjwt==2.15.1",
+    "redis==8.2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "httpx"]
+dev = ["pytest", "ruff", "httpx", "mypy", "pip-audit"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -29,3 +33,10 @@ pythonpath = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["retcom"]
