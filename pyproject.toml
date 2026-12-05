@@ -10,6 +10,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
     "pydantic-settings>=2.4",
+    "python-dotenv>=1.0",  # retcom.devenv reads .env files (already a pydantic-settings dependency)
     # Paper trading platform (2026-12-05)
     "argon2-cffi==25.1.0",
     "pyjwt==2.15.1",

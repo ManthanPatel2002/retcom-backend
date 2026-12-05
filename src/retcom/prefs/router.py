@@ -187,7 +187,7 @@ async def list_alerts(
 def create_rule(body: RuleIn, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
     n = db.scalar(select(func.count()).select_from(AlertRule).where(AlertRule.user_id == user.id))
     if (n or 0) >= MAX_RULES:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Alert limit reached.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Alert limit reached.")
     inst = db.scalars(
         select(mdb.Instrument)
         .where(mdb.Instrument.token == body.token, mdb.Instrument.active)

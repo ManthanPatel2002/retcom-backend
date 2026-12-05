@@ -56,7 +56,7 @@ class RedisBridge:
         body = json.loads(got[1])
         if not body.get("ok"):
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 str(body.get("error", "Request failed."))[:200],
             )
         data = body.get("data", {})

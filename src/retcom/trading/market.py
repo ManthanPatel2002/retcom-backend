@@ -114,7 +114,7 @@ def candles(
     days: Annotated[int, Query(ge=1, le=2000)] = 5,
 ) -> list[list[Any]]:
     if not token.isdigit() or len(token) > 20:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Bad token.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Bad token.")
     if interval == "1m":
         days = min(days, 30)
     t = _t(mdb.Candle1m if interval == "1m" else mdb.Candle1d)
@@ -141,7 +141,7 @@ async def option_chain(
     strikes: Annotated[int, Query(ge=2, le=40)] = 15,
 ) -> dict[str, Any]:
     if not underlying.replace("&", "").replace("-", "").isalnum() or len(underlying) > 40:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Bad underlying.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Bad underlying.")
     und = underlying.upper()
     base = select(INST).where(
         INST.c.active, INST.c.underlying == und, INST.c.kind.in_(["CE", "PE"])
@@ -307,7 +307,7 @@ def create_watchlist(body: WatchlistIn, user: CurrentUser, db: SessionDep) -> di
         or 0
     )
     if n >= 10:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Watchlist limit reached.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Watchlist limit reached.")
     w = M.Watchlist(owner_user_id=user.id, name=body.name, position=n)
     db.add(w)
     db.commit()
@@ -335,7 +335,7 @@ async def add_item(
     _own_watchlist(db, user.id, wid)
     inst = db.execute(select(INST).where(INST.c.token == body.token, INST.c.active)).first()
     if inst is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown instrument.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown instrument.")
     n = (
         db.scalar(
             select(func.count())
@@ -345,7 +345,7 @@ async def add_item(
         or 0
     )
     if n >= 100:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Watchlist is full.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Watchlist is full.")
     if db.get(M.WatchlistItem, (wid, body.token)) is None:
         db.add(
             M.WatchlistItem(watchlist_id=wid, token=body.token, exchange=inst.exchange, position=n)

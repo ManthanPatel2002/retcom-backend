@@ -89,7 +89,7 @@ async def create_account(
         or 0
     )
     if count >= 10:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Account limit reached.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Account limit reached.")
     slug = _SLUG.sub("-", body.name.lower()).strip("-")[:16] or "acct"
     aid = f"u{user.id}-{slug}-{count + 1}"[:32]
     acc = M.Account(
@@ -506,7 +506,7 @@ def payoff(body: PayoffIn, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
         for i in md_store.load_instruments(get_engine(), tokens=[lg.token for lg in body.legs])
     }
     if len(insts) != len({lg.token for lg in body.legs}):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown instrument.")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown instrument.")
     legs = [PayoffLeg(insts[lg.token], Side(lg.side), lg.qty, lg.price) for lg in body.legs]
     s = summarize(legs, body.spot)
     extra = PO.analytics(legs, body.spot, datetime.now(UTC))
