@@ -15,7 +15,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from retcom.advisor_api import scan
+from retcom.advisor_api import jobs, scan
 from retcom.ask import service as svc
 from retcom.ask.models import AskLog
 from retcom.config import Settings, get_settings
@@ -202,10 +202,10 @@ def test_scan_summary_and_cooldown(
 ) -> None:
     started: list[str] = []
 
-    async def fake_run(r: Any, uid: int, style: str, at: datetime) -> None:
-        started.append(style)
+    async def fake_run(r: Any, spec: Any, uid: int, argv: list[str], *a: Any) -> None:
+        started.append(" ".join(argv))
 
-    monkeypatch.setattr(scan, "_run", fake_run)
+    monkeypatch.setattr(jobs, "_run", fake_run)
     make_user()
     h = login(api)
     r = api.post("/api/v1/advisor/scan", json={"style": "swing"}, headers=h)

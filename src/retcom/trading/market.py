@@ -20,10 +20,14 @@ from retcom_market.sim.pricing import greeks76, implied_vol
 from retcom_market.sim.rules import IST
 from retcom_market.sim.types import Exchange
 from sqlalchemy import Table, delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from retcom.auth.deps import CurrentUser
 from retcom.db import SessionDep
+from retcom.market import chain as CH
+from retcom.market.models import IvHistory
 from retcom.paper import models as M
+from retcom.system.health import market_now
 from retcom.trading.bridge import RedisDep
 
 router = APIRouter(tags=["market"])
@@ -205,13 +209,45 @@ async def option_chain(
         want.append(SubRequest(o.token, WS_EXCHANGE_TYPE[Exchange(o.exchange)], SNAP, 1))
     if want:
         await r.hset(bus.WANT, mapping={f"chain:{user.id}": bus.want_to_json(want)})
+    out_rows = [rows[k] for k in sorted(rows, key=Decimal)]
+    summ = CH.summary(out_rows, spot)
+    summ["iv"] = iv_stats(db, und, summ["atm_iv"], record=exp == exps[0])
     return {
         "underlying": und,
         "expiry": exp,
         "expiries": exps[:12],
         "spot": None if spot is None else str(spot),
-        "rows": [rows[k] for k in sorted(rows, key=Decimal)],
+        "rows": out_rows,
+        "summary": summ,
     }
+
+
+def iv_stats(db: Any, und: str, atm_iv: float | None, record: bool) -> dict[str, Any]:
+    """Record today's ATM IV (nearest expiry, market live only), then rank it vs our history."""
+    now = datetime.now(UTC)
+    if atm_iv is None:
+        return {"status": "no_atm_iv"}
+    if record and market_now(now).is_live:
+        ins = pg_insert(IvHistory).values(
+            underlying=und,
+            day=now.astimezone(IST).date(),
+            atm_iv=Decimal(str(atm_iv)),
+            updated_at=now,
+        )
+        db.execute(
+            ins.on_conflict_do_update(
+                index_elements=["underlying", "day"],
+                set_={"atm_iv": ins.excluded.atm_iv, "updated_at": ins.excluded.updated_at},
+            )
+        )
+        db.commit()
+    hist = db.scalars(
+        select(IvHistory.atm_iv)
+        .where(IvHistory.underlying == und, IvHistory.day < now.astimezone(IST).date())
+        .order_by(IvHistory.day.desc())
+        .limit(CH.IV_WINDOW)
+    ).all()
+    return CH.iv_rank([float(x) for x in reversed(hist)], atm_iv)
 
 
 # ---------------------------------------------------------------- watchlists

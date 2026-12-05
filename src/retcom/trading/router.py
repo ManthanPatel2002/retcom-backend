@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from retcom.auth.deps import CurrentUser
 from retcom.auth.models import User
 from retcom.db import SessionDep, get_engine
+from retcom.market import payoff as PO
 from retcom.paper import models as M
 from retcom.paper.commands import GttLeg, OrderIn, Price
 from retcom.paper.service import funds_key
@@ -507,6 +508,7 @@ def payoff(body: PayoffIn, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown instrument.")
     legs = [PayoffLeg(insts[lg.token], Side(lg.side), lg.qty, lg.price) for lg in body.legs]
     s = summarize(legs, body.spot)
+    extra = PO.analytics(legs, body.spot, datetime.now(UTC))
     return {
         "net_premium": str(s.net_premium),
         "max_profit": None if s.max_profit is None else str(s.max_profit),
@@ -514,4 +516,5 @@ def payoff(body: PayoffIn, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
         "breakevens": [str(b) for b in s.breakevens],
         "risk_reward": None if s.risk_reward is None else str(s.risk_reward),
         "points": [[str(x), str(y)] for x, y in s.points],
+        **extra,
     }

@@ -188,6 +188,11 @@ def test_market_search_chain_payoff_watchlists(api: TestClient, redis: FakeRedis
         },
     )
     assert pay.status_code == 200 and pay.json()["max_loss"] == "-3900.00"
+    pj = pay.json()
+    assert pj["margin_est"] is not None and Decimal(pj["margin_est"]) >= Decimal(3900)
+    assert pj["pop_pct"] is None or 0 <= pj["pop_pct"] <= 100
+    assert "summary" in chain and chain["summary"]["strikes_used"] == 3
+    assert chain["summary"]["iv"]["status"] in ("insufficient_history", "no_atm_iv")
     w = api.post("/api/v1/watchlists", headers=h, json={"name": "Main"}).json()
     assert (
         api.post(
