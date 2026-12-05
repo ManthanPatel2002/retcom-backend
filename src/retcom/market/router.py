@@ -48,14 +48,8 @@ async def sectors(user: CurrentUser, db: SessionDep, r: RedisDep) -> dict[str, A
     return await index_payload(db, r, Q.SECTORS)
 
 
-@router.get("/movers")
-async def movers(
-    user: CurrentUser,
-    db: SessionDep,
-    r: RedisDep,
-    n: Annotated[int, Query(ge=1, le=25)] = 5,
-) -> dict[str, Any]:
-    """Top gainers/losers by % change among the seed universe that have a quote now."""
+async def universe_rows(db: Any, r: Any) -> list[dict[str, Any]]:
+    """Quote rows (with sector) for the seed universe members that have a quote now."""
     members = universe()
     syms = [f"{m.symbol}-EQ" for m in members]
     inst = mdb.Instrument
@@ -79,6 +73,31 @@ async def movers(
             continue
         row["sector"] = m.sector
         rows.append(row)
+    return rows
+
+
+@router.get("/screener")
+async def screener(user: CurrentUser, db: SessionDep, r: RedisDep) -> dict[str, Any]:
+    """Every universe member with a live quote; filtering/sorting happens client-side (<= ~100 rows)."""
+    rows = await universe_rows(db, r)
+    rows.sort(key=lambda x: Decimal(x["change_pct"]), reverse=True)
+    return {
+        "universe": "seed (news symbol map, Nifty 50-style)",
+        "universe_size": len(universe()),
+        "rows": rows,
+    }
+
+
+@router.get("/movers")
+async def movers(
+    user: CurrentUser,
+    db: SessionDep,
+    r: RedisDep,
+    n: Annotated[int, Query(ge=1, le=25)] = 5,
+) -> dict[str, Any]:
+    """Top gainers/losers by % change among the seed universe that have a quote now."""
+    members = universe()
+    rows = await universe_rows(db, r)
     rows.sort(key=lambda x: Decimal(x["change_pct"]), reverse=True)
     gainers = [x for x in rows if Decimal(x["change_pct"]) > 0][:n]
     losers = [x for x in reversed(rows) if Decimal(x["change_pct"]) < 0][:n]

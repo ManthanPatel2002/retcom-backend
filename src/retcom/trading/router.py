@@ -23,6 +23,7 @@ from retcom.auth.deps import CurrentUser
 from retcom.auth.models import User
 from retcom.db import SessionDep, get_engine
 from retcom.market import payoff as PO
+from retcom.paper import journal as J
 from retcom.paper import models as M
 from retcom.paper.commands import GttLeg, OrderIn, Price
 from retcom.paper.service import funds_key
@@ -518,3 +519,46 @@ def payoff(body: PayoffIn, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
         "points": [[str(x), str(y)] for x, y in s.points],
         **extra,
     }
+
+
+# ---------------------------------------------------------------- journal (graded round trips)
+@router.get("/accounts/{account_id}/journal")
+def get_journal(
+    account_id: str,
+    user: CurrentUser,
+    db: SessionDep,
+    days: Annotated[int, Query(ge=1, le=365)] = 90,
+) -> dict[str, Any]:
+    own_account(db, user, account_id)
+    since = datetime.now(UTC) - timedelta(days=days)
+    fills = db.scalars(
+        select(M.Fill)
+        .where(M.Fill.account_id == account_id, M.Fill.ts >= since)
+        .order_by(M.Fill.ts)
+        .limit(20_000)
+    ).all()
+    rec_ids = {f.tag[4:] for f in fills if REC_TAG.match(f.tag)}
+    plans: dict[str, J.Plan] = {}
+    for rec in db.scalars(select(adb.Recommendation).where(adb.Recommendation.id.in_(rec_ids))):
+        targets = rec.targets or []
+        first = targets[0].get("price") if targets and isinstance(targets[0], dict) else None
+        plans[rec.id] = J.Plan(
+            side=rec.side.upper(),
+            entry=Decimal(str(rec.entry)),
+            stop=Decimal(str(rec.stop_loss)),
+            target=Decimal(str(first)) if first is not None else None,
+            label=f"Agent pick · {rec.timeframe} · conf {rec.confidence_score}%",
+        )
+    from retcom_market.md import store as md_store
+
+    tokens = sorted({f.token for f in fills})
+    symbols = {i.token: i.symbol for i in md_store.load_instruments(get_engine(), tokens=tokens)}
+    rows = J.journal(
+        [
+            J.FillIn(f.token, f.side, f.qty, f.price, f.product, f.tag, f.charges_total, f.ts)
+            for f in fills
+        ],
+        plans,
+        symbols,
+    )
+    return {"days": days, "summary": J.summary(rows), "items": rows}
