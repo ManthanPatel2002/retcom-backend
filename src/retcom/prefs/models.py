@@ -39,3 +39,19 @@ class AlertRule(AppBase):
     created_at: Mapped[datetime] = mapped_column(TZ)
     triggered_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)
     triggered_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+
+
+class PushSubscription(AppBase):
+    """One browser/device that accepted Web Push for a user. The endpoint host is allow-listed
+    (``retcom.prefs.push``) so the server only ever posts to known push services."""
+
+    __tablename__ = "push_subscriptions"
+    __table_args__ = (Index("ix_push_user", "user_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    endpoint: Mapped[str] = mapped_column(String(512), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(128))
+    auth: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(TZ)
+    last_ok_at: Mapped[datetime | None] = mapped_column(TZ, nullable=True)

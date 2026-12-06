@@ -11,14 +11,12 @@ user's own accounts. Every query is scoped to the logged-in user."""
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
-from retcom_market.md import bus
 from retcom_market.md import db as mdb
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -27,6 +25,7 @@ from retcom.auth.deps import CurrentUser
 from retcom.db import SessionDep
 from retcom.paper import models as PM
 from retcom.prefs.models import AlertRule, UserSettings
+from retcom.prefs.watcher import check_rules
 from retcom.trading.bridge import RedisDep
 
 router = APIRouter(tags=["settings"])
@@ -52,6 +51,10 @@ class NotifyPrefs(_In):
     toast_new_recs: bool = True
     toast_price_alerts: bool = True
     toast_risk_alerts: bool = True
+    # Web Push to devices that enabled it in Settings (works with the app closed).
+    push_price_alerts: bool = True
+    push_risk_alerts: bool = True
+    push_new_recs: bool = True
 
 
 class SettingsIn(_In):
@@ -116,33 +119,12 @@ def _rule(r: AlertRule) -> dict[str, Any]:
     }
 
 
-def hit(op: str, level: Decimal, ltp: Decimal) -> bool:
-    return ltp >= level if op == "above" else ltp <= level
-
-
 async def evaluate(db: Session, r: Any, user_id: int, now: datetime) -> None:
+    """Also checked on read, so alerts work even when the watcher is not running."""
     rules = db.scalars(
         select(AlertRule).where(AlertRule.user_id == user_id, AlertRule.active)
     ).all()
-    if not rules:
-        return
-    vals = await r.mget([bus.qkey(x.token) for x in rules])
-    changed = False
-    for rule, raw in zip(rules, vals, strict=True):
-        if not raw:
-            continue
-        try:
-            p = json.loads(raw).get("p")
-            ltp = Decimal(str(p)) if p is not None else None
-        except (ValueError, ArithmeticError):
-            continue
-        if ltp is None or not ltp.is_finite() or ltp <= 0:
-            continue
-        if hit(rule.op, rule.price, ltp):
-            rule.active, rule.triggered_at, rule.triggered_price = False, now, ltp
-            changed = True
-    if changed:
-        db.commit()
+    await check_rules(db, r, rules, now)
 
 
 @router.get("/alerts")

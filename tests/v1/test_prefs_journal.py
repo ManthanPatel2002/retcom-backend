@@ -14,7 +14,7 @@ from retcom_market.md import bus
 from retcom.db import get_engine
 from retcom.market import quotes as Q
 from retcom.paper import models as M
-from retcom.prefs.router import hit
+from retcom.prefs.watcher import hit
 
 from .conftest import FakeRedis, login, make_user, seed_instruments
 

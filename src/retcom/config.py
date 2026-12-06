@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     # USD per million tokens for ask_model. [Changes often] check Anthropic pricing before changing.
     ask_usd_per_mtok_in: Decimal = Decimal(2)
     ask_usd_per_mtok_out: Decimal = Decimal(10)
+    # Web Push (VAPID P-256). Private key: base64url raw 32 bytes; public: base64url uncompressed point.
+    # Unset = push shows "not configured". `python -m retcom.devenv` generates a pair.
+    vapid_private_key: SecretStr | None = None
+    vapid_public_key: str = ""
+    vapid_subject: str = "mailto:retcom-push@example.invalid"
 
     @field_validator("cors_origins", mode="before")
     @classmethod

@@ -10,7 +10,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
     "pydantic-settings>=2.4",
-    "python-dotenv>=1.0",  # retcom.devenv reads .env files (already a pydantic-settings dependency)
+    "python-dotenv>=1.0",
+    "pywebpush==2.5.0",  # Web Push (VAPID) for alerts; endpoints allow-listed in retcom.prefs.push  # retcom.devenv reads .env files (already a pydantic-settings dependency)
     # Paper trading platform (2026-12-05)
     "argon2-cffi==25.1.0",
     "pyjwt==2.15.1",
@@ -43,3 +44,8 @@ python_version = "3.12"
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
 packages = ["retcom"]
+
+[[tool.mypy.overrides]]
+# Web Push libraries ship no type hints; only used in retcom.prefs.push._post.
+module = ["pywebpush", "py_vapid"]
+ignore_missing_imports = true

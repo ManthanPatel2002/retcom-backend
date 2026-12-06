@@ -8,6 +8,7 @@ with flags, asks for keys with hidden input. It prints key NAMES only, never val
 from __future__ import annotations
 
 import argparse
+import base64
 import getpass
 import os
 import re
@@ -16,6 +17,8 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from urllib.parse import quote
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -32,14 +35,35 @@ def _has(env: Env, key: str) -> bool:
     return bool((env.get(key) or "").strip())
 
 
+def _b64url(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def vapid_pair() -> tuple[str, str]:
+    """New Web Push key pair: (private raw 32 bytes, public uncompressed point), base64url."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    priv = key.private_numbers().private_value.to_bytes(32, "big")
+    pub = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    return _b64url(priv), _b64url(pub)
+
+
 def derive(
-    backend: Env, market: Env, new_secret: Callable[[], str] = lambda: secrets.token_urlsafe(48)
+    backend: Env,
+    market: Env,
+    new_secret: Callable[[], str] = lambda: secrets.token_urlsafe(48),
+    new_vapid: Callable[[], tuple[str, str]] = vapid_pair,
 ) -> tuple[dict[str, str], dict[str, str]]:
     """Return the missing values to add to (backend, stock-market). Existing values are kept."""
     b: dict[str, str] = {}
     m: dict[str, str] = {}
     if not _has(backend, "JWT_SECRET"):
         b["JWT_SECRET"] = new_secret()
+    if not _has(
+        backend, "VAPID_PRIVATE_KEY"
+    ):  # pair is regenerated together (old devices re-subscribe)
+        b["VAPID_PRIVATE_KEY"], b["VAPID_PUBLIC_KEY"] = new_vapid()
     if not _has(backend, "CORS_ORIGINS"):
         b["CORS_ORIGINS"] = DEV_ORIGIN
     redis = (backend.get("REDIS_URL") or "").strip()

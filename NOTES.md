@@ -6,6 +6,7 @@
   grading, settings + price alerts (0006), screener. 111 tests.
 - 2026-12-06: `python -m retcom.devenv` fills both .env files (JWT secret, Redis URL, shared DB URL, CORS; hidden
   prompts for Anthropic/BLS/Angel keys; prints names only). 422 constant swapped. 117 tests.
+- 2026-12-06: server-side alert watcher (inside `python -m retcom.paper`: price rules every 5 s, engine risk
+  alerts, new picks) + Web Push (pywebpush, VAPID from devenv, migration 0007, endpoint host allowlist). 141 tests.
 ## Next
 - Price history tables; auth.
-- Price alerts are evaluated on read; a server-side watcher would let them fire with no browser open.
