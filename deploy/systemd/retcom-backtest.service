@@ -1,0 +1,12 @@
+[Unit]
+Description=Retcom daily walk-forward backtest
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=retcom
+Group=retcom
+ExecStart=/opt/retcom/backend/deploy/run-job.sh backtest
+TimeoutStartSec=3h
+NoNewPrivileges=true

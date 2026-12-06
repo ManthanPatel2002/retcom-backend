@@ -1,0 +1,10 @@
+[Unit]
+Description=Retcom instrument master sync schedule
+
+[Timer]
+OnCalendar=Mon..Fri 08:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

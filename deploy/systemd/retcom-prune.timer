@@ -1,0 +1,10 @@
+[Unit]
+Description=Retcom weekly docker image prune schedule
+
+[Timer]
+OnCalendar=Sun 03:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
