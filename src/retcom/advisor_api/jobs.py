@@ -114,3 +114,28 @@ async def last(r: aioredis.Redis, spec: JobSpec) -> dict[str, Any]:
         "last": json.loads(raw) if raw else None,
         "retry_after_s": max(int(ttl), 0) if ttl and ttl > 0 else 0,
     }
+
+
+async def run_once(argv: list[str], timeout_s: float = 60) -> tuple[int, dict[str, Any] | None]:
+    """Run a short advisor command and wait for it (fixed argv, no shell, no user text).
+    Returns (exit code, parsed JSON stdout or None); -1 when it could not run or timed out."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-m",
+            "retcom_market.advisor",
+            *argv,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError as e:
+        log.warning("advisor command could not start: %s", type(e).__name__)
+        return -1, None
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout_s)
+    except TimeoutError:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        return -1, None
+    return int(proc.returncode or 0), parse_json_doc(out)

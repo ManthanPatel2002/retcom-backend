@@ -8,5 +8,7 @@
   prompts for Anthropic/BLS/Angel keys; prints names only). 422 constant swapped. 117 tests.
 - 2026-12-06: server-side alert watcher (inside `python -m retcom.paper`: price rules every 5 s, engine risk
   alerts, new picks) + Web Push (pywebpush, VAPID from devenv, migration 0007, endpoint host allowlist). 141 tests.
+- 2026-12-06: Strategy Lab API: /strategies/swing/params, /proposals, /changes/{id}/backtest|decision (admin only;
+  decisions run `advisor change accept|reject`). 146 tests.
 ## Next
 - Price history tables; auth.
