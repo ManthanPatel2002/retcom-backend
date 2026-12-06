@@ -1,0 +1,153 @@
+# Retcom PRODUCTION stack (Oracle Always Free ARM VM). See docs in deploy/README.md.
+#   docker compose -p retcom -f docker-compose.prod.yml --env-file /opt/retcom/secrets/prod.env up -d --build
+# Expects sibling folders ../frontend and ../stock-market (same layout as local).
+# No port is reachable from the internet: web listens on 127.0.0.1 for cloudflared (Cloudflare Tunnel),
+# Postgres on 127.0.0.1 for backups and `tailscale serve` (tailnet only). Secrets live in /opt/retcom/secrets (mode 600).
+# The dev stack (docker-compose.yml) is unchanged.
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}
+
+x-db-url: &db_url postgresql+psycopg://retcom:${POSTGRES_PASSWORD:?set in prod.env}@db:5432/retcom
+x-redis-url: &redis_url redis://:${REDIS_PASSWORD:?set in prod.env}@redis:6379/0
+
+services:
+  db:
+    image: timescale/timescaledb:2.32.2-pg17
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=timescaledb", "-c", "timescaledb.telemetry_level=off",
+              "-c", "shared_buffers=2GB", "-c", "effective_cache_size=6GB", "-c", "work_mem=16MB",
+              "-c", "maintenance_work_mem=256MB", "-c", "max_connections=100",
+              "-c", "password_encryption=scram-sha-256", "-c", "log_min_duration_statement=2000"]
+    shm_size: 2g
+    mem_limit: 4g
+    environment:
+      POSTGRES_USER: retcom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in prod.env}
+      POSTGRES_DB: retcom
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retcom -d retcom"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # volatile-lru: only keys with a TTL (quotes) can be evicted; streams and paper commands are never dropped.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb",
+              "--maxmemory-policy", "volatile-lru", "--requirepass", "${REDIS_PASSWORD:?set in prod.env}"]
+    mem_limit: 640m
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in prod.env}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} --no-auth-warning ping | grep PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  api:
+    build:
+      context: .
+      additional_contexts:
+        stock-market: ../stock-market
+    image: retcom-api:${RETCOM_TAG:-current}
+    restart: unless-stopped
+    command: ["uvicorn", "retcom.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*", "--no-server-header"]
+    mem_limit: 1g
+    environment: &api_env
+      APP_ENV: production
+      DATABASE_URL: *db_url
+      ADVISOR_DATABASE_URL: *db_url
+      REDIS_URL: *redis_url
+      JWT_SECRET: ${JWT_SECRET:?set in prod.env}
+      CORS_ORIGINS: ${PUBLIC_ORIGIN:?set in prod.env}
+      COOKIE_SECURE: "true"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Web Push for alerts (paper engine runs the alert watcher). Pair generated on the VM by make-secrets.sh.
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_SUBJECT: ${PUBLIC_ORIGIN}
+      ADVISOR_DATA_DIR: /data/advisor
+      ADVISOR_REPORTS_DIR: /data/reports
+      ADVISOR_INBOX_DIR: /data/inbox
+      MD_DATA_DIR: /data/md
+    volumes:
+      - api-data:/data
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status != 200)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: *logging
+
+  paper:
+    image: retcom-api:${RETCOM_TAG:-current}
+    restart: unless-stopped
+    command: ["python", "-m", "retcom.paper"]
+    mem_limit: 512m
+    environment: *api_env
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    logging: *logging
+
+  web:
+    build: ../frontend
+    image: retcom-web:${RETCOM_TAG:-current}
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      api: {condition: service_healthy}
+    logging: *logging
+
+  # SmartAPI live feed (data + read-only holdings only; paper-only guard tests in CI).
+  md:
+    build: ../stock-market
+    image: retcom-market:${RETCOM_TAG:-current}
+    restart: unless-stopped
+    command: ["python", "-m", "retcom_market.md", "serve", "--record", "NIFTY,BANKNIFTY", "--holdings"]
+    mem_limit: 768m
+    env_file: ["${RETCOM_SECRETS:-/opt/retcom/secrets}/angel.env"]
+    environment:
+      DATABASE_URL: *db_url
+      ADVISOR_DATABASE_URL: *db_url
+      REDIS_URL: *redis_url
+    volumes:
+      - md-data:/data
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    logging: *logging
+
+  news:
+    image: retcom-market:${RETCOM_TAG:-current}
+    restart: unless-stopped
+    command: ["python", "-m", "retcom_market.news", "run"]
+    mem_limit: 512m
+    env_file: ["${RETCOM_SECRETS:-/opt/retcom/secrets}/news.env"]
+    environment:
+      DATABASE_URL: *db_url
+    depends_on:
+      db: {condition: service_healthy}
+    logging: *logging
+
+volumes:
+  pgdata:
+  api-data:
+  md-data:

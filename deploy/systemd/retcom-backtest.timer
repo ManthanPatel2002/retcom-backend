@@ -1,0 +1,10 @@
+[Unit]
+Description=Retcom daily walk-forward backtest schedule
+
+[Timer]
+OnCalendar=Mon..Fri 20:30 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

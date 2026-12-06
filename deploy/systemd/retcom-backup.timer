@@ -1,0 +1,10 @@
+[Unit]
+Description=Retcom encrypted database backup schedule
+
+[Timer]
+OnCalendar=*-*-* 02:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
