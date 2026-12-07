@@ -1,0 +1,21 @@
+# systemd *user* service for local personal use. Install: cp to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now <unit>
+# Secrets are read from the repo .env (git-ignored), never from this file.
+# Logs: journalctl --user -u retcom-api -f
+
+[Unit]
+Description=Retcom API (FastAPI, local :8002)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Retcom/backend
+ExecStart=%h/Documents/Retcom/backend/.venv/bin/uvicorn retcom.main:app --host 127.0.0.1 --port 8002
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

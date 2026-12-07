@@ -1,0 +1,21 @@
+# systemd *user* service for local personal use. Install: cp to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now <unit>
+# Secrets are read from the repo .env (git-ignored), never from this file.
+# Paper engine + alert watcher (paper-only: no broker trading calls). Logs: journalctl --user -u retcom-paper -f
+
+[Unit]
+Description=Retcom paper engine and alert watcher
+After=network-online.target retcom-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/Retcom/backend
+ExecStart=%h/Documents/Retcom/backend/.venv/bin/python -m retcom.paper
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target
