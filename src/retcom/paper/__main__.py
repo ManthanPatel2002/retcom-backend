@@ -9,6 +9,7 @@ import signal
 import redis.asyncio as aioredis
 from sqlalchemy import create_engine
 
+from retcom.autopaper.trader import AutoTrader
 from retcom.config import get_settings
 from retcom.paper.service import PaperService
 from retcom.prefs.watcher import Watcher
@@ -25,8 +26,11 @@ async def _main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
     try:
-        # Price/risk alert watcher + Web Push share the process; its errors never stop the engine.
-        await asyncio.gather(PaperService(db, r).run(stop), Watcher(db, r).run(stop))
+        # Alert watcher + Web Push and the auto paper trader share the process; their errors never
+        # stop the engine. The trader talks to the engine only through the paper:cmd stream.
+        await asyncio.gather(
+            PaperService(db, r).run(stop), Watcher(db, r).run(stop), AutoTrader(db, r).run(stop)
+        )
     finally:
         await r.aclose()
         db.dispose()

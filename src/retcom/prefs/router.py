@@ -45,6 +45,8 @@ class RiskPrefs(_In):
     ] = Decimal(2)
     max_open_positions: Annotated[int, Field(ge=1, le=20)] = 5
     profile: Literal["conservative", "moderate", "aggressive"] = "moderate"
+    # Place every new advisor pick in the "Nakshatra Auto" paper account (paper engine only).
+    auto_paper: bool = False
 
 
 class NotifyPrefs(_In):

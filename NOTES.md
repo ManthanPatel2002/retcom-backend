@@ -10,5 +10,10 @@
   alerts, new picks) + Web Push (pywebpush, VAPID from devenv, migration 0007, endpoint host allowlist). 141 tests.
 - 2026-12-06: Strategy Lab API: /strategies/swing/params, /proposals, /changes/{id}/backtest|decision (admin only;
   decisions run `advisor change accept|reject`). 146 tests.
+- 2026-12-07: auto paper trading (`retcom.autopaper`, runs in `python -m retcom.paper`): Settings → "Auto paper
+  trading" places each new advisor pick in the user's "Nakshatra Auto" paper account (₹5,00,000, kind=advisor,
+  daily loss limit from prefs) with stop + first target; cancels at pick expiry; re-places DAY entries (max 5);
+  skips with a saved reason (`app.auto_trades`, migration 0008); GET /api/v1/auto-paper. systemd user units in deploy/.
 ## Next
+- Auto paper: multi-target partial exits (only first target now); option structures (only single long options).
 - Price history tables; auth.
