@@ -14,6 +14,9 @@
   trading" places each new advisor pick in the user's "Nakshatra Auto" paper account (₹5,00,000, kind=advisor,
   daily loss limit from prefs) with stop + first target; cancels at pick expiry; re-places DAY entries (max 5);
   skips with a saved reason (`app.auto_trades`, migration 0008); GET /api/v1/auto-paper. systemd user units in deploy/.
+- 2026-12-07: Paper Trading area API `/api/v1/paper-hub` (overview, strategy, backtests, picks); auto paper: one
+  account per 5-style strategy (u{id}-auto-swing|lt|idn|opi|opw), option baskets (wings first, squared off on
+  expiry day); migration 0009 (auto_trades.strategy_id, legs); `journal_for` helper. 167 tests.
 ## Next
 - Auto paper: multi-target partial exits (only first target now); option structures (only single long options).
 - Price history tables; auth.

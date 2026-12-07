@@ -25,9 +25,10 @@ import math
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from retcom_market.advisor import db as adb
 from retcom_market.md import db as mdb
@@ -44,6 +45,7 @@ from retcom.system.health import market_now
 
 log = logging.getLogger("retcom.autopaper")
 INTERVAL_S = 30.0
+IST = ZoneInfo("Asia/Kolkata")
 CAPITAL = Decimal(500000)  # = advisor risk.toml capital_inr, so pick quantities fit as sized
 ACCOUNT_NAME = "Nakshatra Auto"
 MAX_ATTEMPTS = 5
@@ -53,8 +55,25 @@ ACTIVE = frozenset({"OPEN", "TRIGGER_PENDING", "PARTIAL", "AMO"})
 DERIV_EXCHANGE = {"NSE": "NFO", "BSE": "BFO", "MCX": "MCX"}
 
 
-def account_id(user_id: int) -> str:
-    return f"u{user_id}-auto"
+# One paper account per 5-style strategy (strategies/PLAN-5-STYLES.md P5); everything else
+# (the advisor's own setups) trades in the shared "Nakshatra Auto" account.
+STRATEGY_ACCOUNTS = {
+    "swing_ft": ("swing", "Auto · Swing"),
+    "longterm_ft": ("lt", "Auto · Long term"),
+    "intraday_news": ("idn", "Auto · Intraday news"),
+    "options_intraday": ("opi", "Auto · Options intraday"),
+    "options_weekly": ("opw", "Auto · Options weekly"),
+}
+BASKET_EXIT = time(15, 10)  # option baskets are squared off on expiry day at this IST time
+
+
+def account_id(user_id: int, strategy_id: str = "") -> str:
+    code = STRATEGY_ACCOUNTS.get(strategy_id, ("", ""))[0]
+    return f"u{user_id}-auto-{code}" if code else f"u{user_id}-auto"
+
+
+def account_name(strategy_id: str) -> str:
+    return STRATEGY_ACCOUNTS.get(strategy_id, ("", ACCOUNT_NAME))[1]
 
 
 class Sender(Protocol):
@@ -145,6 +164,40 @@ def build_order(rec: Any, token: str, cap_pct: Decimal, attempt: int) -> dict[st
     return {"order": order, "client_key": f"auto-{rec.id}-{attempt}"[:64]}
 
 
+def basket_orders(
+    rec: Any, leg_tokens: Sequence[str], cap_pct: Decimal, attempt: int
+) -> list[dict[str, Any]] | Skip:
+    """Market NRML entries for a defined-risk option structure: bought legs first (a sold leg is
+    never naked, even for a moment), then sold legs. No per-leg stops: the structure's max loss is
+    fixed at entry, and it is squared off on expiry day."""
+    legs = ((rec.record or {}).get("candidate") or {}).get("legs") or []
+    if not legs or len(legs) != len(leg_tokens):
+        return Skip("option leg not found in the instrument list")
+    lot = int(rec.lot_size or 1)
+    qty = scaled_qty(int(rec.quantity), lot, Decimal(rec.risk_pct), cap_pct)
+    lots = qty // max(1, lot)
+    if lots <= 0:
+        return Skip("your per-trade risk cap leaves no quantity")
+    seq = sorted(range(len(legs)), key=lambda i: 0 if str(legs[i]["side"]) == "buy" else 1)
+    out = []
+    for n, i in enumerate(seq):
+        out.append(
+            {
+                "order": {
+                    "token": leg_tokens[i],
+                    "side": str(legs[i]["side"]).upper(),
+                    "qty": lots * lot * int(legs[i].get("ratio", 1)),
+                    "product": "NRML",
+                    "validity": "DAY",
+                    "order_type": "MARKET",
+                    "tag": f"rec:{rec.id}"[:40],
+                },
+                "client_key": f"auto-{rec.id}-{attempt}-L{n}"[:64],
+            }
+        )
+    return out
+
+
 def find_token(db: Session, rec: Any) -> str | None:
     """Advisor instrument → ``md.instruments`` token (active rows only)."""
     inst = ((rec.record or {}).get("candidate") or {}).get("instrument") or {}
@@ -172,6 +225,29 @@ def find_token(db: Session, rec: Any) -> str | None:
                 return None
             q = q.where(I.strike == strike)
     return db.scalars(q.limit(1)).first()
+
+
+class _LegRec:
+    """A recommendation seen as one of its legs (input for ``find_token``)."""
+
+    def __init__(self, rec: Any, inst: dict[str, Any]) -> None:
+        self.symbol, self.exchange, self.segment = rec.symbol, rec.exchange, rec.segment
+        self.record = {"candidate": {"instrument": inst}}
+
+
+def leg_tokens(db: Session, rec: Any) -> list[str]:
+    """Tokens of every leg of an option structure (same underlying and expiry); [] if any is
+    missing."""
+    cand = (rec.record or {}).get("candidate") or {}
+    inst = cand.get("instrument") or {}
+    out = []
+    for leg in cand.get("legs") or []:
+        one = {**inst, "option_type": leg.get("option_type"), "strike": leg.get("strike")}
+        tok = find_token(db, _LegRec(rec, one))
+        if tok is None:
+            return []
+        out.append(tok)
+    return out
 
 
 def open_count(db: Session, acct: str) -> int:
@@ -220,8 +296,10 @@ class AutoTrader:
         self.sender: Sender = sender or StreamSender(r)
         self.now = now_fn or (lambda: datetime.now(UTC))
 
-    async def ensure_account(self, uid: int, risk: dict[str, Any]) -> str | None:
-        aid = account_id(uid)
+    async def ensure_account(
+        self, uid: int, risk: dict[str, Any], strategy_id: str = ""
+    ) -> str | None:
+        aid = account_id(uid, strategy_id)
         with Session(self.engine) as db:
             acc = db.get(PM.Account, aid)
             if acc is not None:
@@ -230,12 +308,12 @@ class AutoTrader:
                 PM.Account(
                     id=aid,
                     owner_user_id=uid,
-                    name=ACCOUNT_NAME,
+                    name=account_name(strategy_id),
                     kind="advisor",
                     capital=CAPITAL,
                     currency="INR",
                     broker_profile="angelone",
-                    risk_config={"auto_paper": True},
+                    risk_config={"auto_paper": True, "strategy_id": strategy_id},
                     active=True,
                 )
             )
@@ -278,6 +356,9 @@ class AutoTrader:
     ) -> None:
         cap = _dec(risk.get("risk_per_trade_pct")) or Decimal(1)
         max_open = int(risk.get("max_open_positions") or 5)
+        if ((rec.record or {}).get("candidate") or {}).get("legs"):
+            await self._place_basket(db, row, rec, aid, cap, max_open, now)
+            return
         token = find_token(db, rec)
         if token is None:
             row.status, row.reason = "skipped", "instrument not found in the instrument list"
@@ -300,6 +381,88 @@ class AutoTrader:
             return
         row.status, row.order_id, row.reason = "placed", str(data.get("order_id"))[:16], ""
 
+    async def _place_basket(
+        self,
+        db: Session,
+        row: AutoTrade,
+        rec: Any,
+        aid: str,
+        cap: Decimal,
+        max_open: int,
+        now: datetime,
+    ) -> None:
+        toks = leg_tokens(db, rec)
+        if not toks:
+            row.status, row.reason = "skipped", "option leg not found in the instrument list"
+            return
+        if open_count(db, aid) >= max_open:
+            row.status, row.reason = "skipped", f"max open positions ({max_open}) reached"
+            return
+        built = basket_orders(rec, toks, cap, row.attempts + 1)
+        if isinstance(built, Skip):
+            row.status, row.reason = "skipped", built.reason
+            return
+        row.attempts += 1
+        amo = not market_now(now).is_live
+        legs: list[dict[str, Any]] = []
+        for b in built:
+            b["order"]["amo"] = amo
+            got = await self.sender.send({"op": "place", "account_id": aid, **b})
+            data = got.get("data") or {}
+            if not got.get("ok") or data.get("status") == "REJECTED":
+                await self._close_legs(aid, legs, f"auto-{rec.id}-undo")
+                why = str(data.get("reject_reason") or got.get("error") or "rejected")
+                row.status, row.reason, row.legs = "failed", f"leg rejected: {why}"[:120], legs
+                return
+            o = b["order"]
+            legs.append(
+                {
+                    "token": o["token"],
+                    "side": o["side"],
+                    "qty": o["qty"],
+                    "order_id": str(data.get("order_id"))[:16],
+                    "closed": False,
+                }
+            )
+        row.legs, row.qty = legs, int(built[0]["order"]["qty"])
+        row.status, row.order_id, row.reason = "placed", legs[0]["order_id"], "option basket"
+
+    async def _close_legs(self, aid: str, legs: list[dict[str, Any]], key: str) -> None:
+        """Opposite market entries for legs not closed yet (sold legs first: buy them back)."""
+        for n, leg in enumerate(sorted(legs, key=lambda x: 0 if x["side"] == "SELL" else 1)):
+            if leg.get("closed"):
+                continue
+            await self.sender.send(
+                {
+                    "op": "place",
+                    "account_id": aid,
+                    "order": {
+                        "token": leg["token"],
+                        "side": "BUY" if leg["side"] == "SELL" else "SELL",
+                        "qty": leg["qty"],
+                        "product": "NRML",
+                        "validity": "DAY",
+                        "order_type": "MARKET",
+                        "tag": "auto:close",
+                    },
+                    "client_key": f"{key}-C{n}"[:64],
+                }
+            )
+            leg["closed"] = True
+
+    async def _follow_up_basket(self, row: AutoTrade, rec: Any, now: datetime) -> None:
+        inst = ((rec.record or {}).get("candidate") or {}).get("instrument") or {}
+        exp = inst.get("expiry")
+        if not exp:
+            return
+        day = datetime.fromisoformat(str(exp)).date()
+        close_at = datetime.combine(day, BASKET_EXIT, IST).astimezone(UTC)
+        if now >= close_at and market_now(now).is_live:
+            legs = [dict(x) for x in row.legs or []]
+            await self._close_legs(row.account_id, legs, f"auto-{rec.id}-exp")
+            row.legs = legs
+            row.status, row.reason, row.updated_at = "done", "squared off on expiry day", now
+
     async def _follow_up(
         self, db: Session, uid: int, aid: str, risk: dict[str, Any], now: datetime
     ) -> None:
@@ -307,10 +470,14 @@ class AutoTrader:
             select(AutoTrade).where(AutoTrade.user_id == uid, AutoTrade.status == "placed")
         ).all()
         for row in rows:
-            o = db.get(PM.Order, row.order_id) if row.order_id else None
             rec = db.get(adb.Recommendation, row.rec_id)
+            if rec is not None and row.legs:
+                await self._follow_up_basket(row, rec, now)
+                continue
+            o = db.get(PM.Order, row.order_id) if row.order_id else None
             if o is None or rec is None:
                 continue
+            aid = row.account_id
             if o.filled_qty > 0 and o.status not in ACTIVE:
                 row.status, row.updated_at = "done", now
             elif o.status in ACTIVE and rec.valid_until <= now:
@@ -336,11 +503,13 @@ class AutoTrader:
         with Session(self.engine) as db:
             users = enabled_users(db)
         for uid, risk in users:
-            aid = await self.ensure_account(uid, risk)
-            if aid is None:
-                continue
+            if await self.ensure_account(uid, risk) is None:
+                continue  # the shared auto account was switched off: no auto trading
             with Session(self.engine) as db:
                 for rec in self._candidates(db, uid, now):
+                    aid = await self.ensure_account(uid, risk, str(rec.strategy_id))
+                    if aid is None:
+                        continue
                     row = AutoTrade(
                         user_id=uid,
                         rec_id=rec.id,
@@ -351,6 +520,8 @@ class AutoTrader:
                         status="skipped",
                         reason="",
                         attempts=0,
+                        strategy_id=str(rec.strategy_id)[:40],
+                        legs=[],
                         created_at=now,
                         updated_at=now,
                     )
@@ -358,7 +529,7 @@ class AutoTrader:
                     placed += row.status == "placed"
                     db.add(row)
                     db.commit()
-                await self._follow_up(db, uid, aid, risk, now)
+                await self._follow_up(db, uid, account_id(uid), risk, now)
                 db.commit()
         return placed
 

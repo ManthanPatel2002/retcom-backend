@@ -16,6 +16,7 @@ from retcom.broker_api.router import router as broker_router
 from retcom.config import get_settings
 from retcom.market.router import router as market_ui_router
 from retcom.news_api.router import router as news_router
+from retcom.paper_hub.router import router as paper_hub_router
 from retcom.prefs.push import router as push_router
 from retcom.prefs.router import router as prefs_router
 from retcom.strategies_api.router import router as strategies_router
@@ -101,6 +102,7 @@ def create_app() -> FastAPI:
     v1.include_router(prefs_router)
     v1.include_router(push_router)
     v1.include_router(auto_paper_router)
+    v1.include_router(paper_hub_router)
     v1.include_router(ws.router)
     app.include_router(v1)
     return app

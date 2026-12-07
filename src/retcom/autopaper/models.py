@@ -3,8 +3,18 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import BigInteger, ForeignKey, Identity, Index, Integer, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from retcom.auth.models import TZ, AppBase
@@ -32,5 +42,8 @@ class AutoTrade(AppBase):
     status: Mapped[str] = mapped_column(String(10))
     reason: Mapped[str] = mapped_column(String(120), default="")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    strategy_id: Mapped[str] = mapped_column(String(40), default="")
+    # Option baskets: [{"token", "side", "qty", "order_id", "closed"}] per leg (else empty)
+    legs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(TZ)
     updated_at: Mapped[datetime] = mapped_column(TZ)

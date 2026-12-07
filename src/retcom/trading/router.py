@@ -530,6 +530,12 @@ def get_journal(
     days: Annotated[int, Query(ge=1, le=365)] = 90,
 ) -> dict[str, Any]:
     own_account(db, user, account_id)
+    rows = journal_for(db, account_id, days)
+    return {"days": days, "summary": J.summary(rows), "items": rows}
+
+
+def journal_for(db: Session, account_id: str, days: int) -> list[dict[str, Any]]:
+    """Round-trip journal rows of one account (caller checks ownership)."""
     since = datetime.now(UTC) - timedelta(days=days)
     fills = db.scalars(
         select(M.Fill)
@@ -561,4 +567,4 @@ def get_journal(
         plans,
         symbols,
     )
-    return {"days": days, "summary": J.summary(rows), "items": rows}
+    return rows
