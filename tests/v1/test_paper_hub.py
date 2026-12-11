@@ -73,7 +73,9 @@ def test_overview_has_five_cards_with_reports(api: TestClient) -> None:
     add_backtest()
     d = api.get("/api/v1/paper-hub/overview").json()
     ids = [c["id"] for c in d["strategies"]]
-    assert ids == ["swing_ft", "longterm_ft", "intraday_news", "options_intraday", "options_weekly"]
+    five = ["swing_ft", "longterm_ft", "intraday_news", "options_intraday", "options_weekly"]
+    assert ids[:5] == five and len(ids) == 15  # + 10 per-agent templates (multi-agent advisor)
+    assert all(c["agent"].endswith("-trader") for c in d["strategies"])
     sw = d["strategies"][0]
     assert sw["backtest"]["win_rate_ci95"] == [0.36, 0.54] and sw["backtest"]["verdict"] == "pass"
     assert "equity" not in sw["backtest"]  # summaries stay small

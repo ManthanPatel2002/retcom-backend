@@ -8,6 +8,7 @@ from sqlalchemy.exc import ProgrammingError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from retcom.advisor_api.router import router as advisor_router
+from retcom.agents_api.router import router as agents_router
 from retcom.api import health, instruments, quotes
 from retcom.ask.router import router as ask_router
 from retcom.auth.router import router as auth_router
@@ -97,6 +98,7 @@ def create_app() -> FastAPI:
     v1.include_router(ask_router)
     v1.include_router(advisor_router)
     v1.include_router(strategies_router)
+    v1.include_router(agents_router)
     v1.include_router(news_router)
     v1.include_router(broker_router)
     v1.include_router(prefs_router)

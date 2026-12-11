@@ -17,6 +17,8 @@
 - 2026-12-07: Paper Trading area API `/api/v1/paper-hub` (overview, strategy, backtests, picks); auto paper: one
   account per 5-style strategy (u{id}-auto-swing|lt|idn|opi|opw), option baskets (wings first, squared off on
   expiry day); migration 0009 (auto_trades.strategy_id, legs); `journal_for` helper. 167 tests.
+- 2026-12-11 (branch feat/multi-agent): `/api/v1/agents*` + `/skills` (reads for users; pause/promote/research admin-only, CSRF, 10 writes/min, audited), `?agent=`/`?book=` on advisor recs + paper hub, `by_agent` performance, agent paper sub-accounts (`u{id}-ag-xx`, kind=agent), migration 0010 `auto_trades.agent`. Tests 177 pass (isolated DB).
 ## Next
+- Multi-agent go-live: `alembic upgrade head` (0010) after merge.
 - Auto paper: multi-target partial exits (only first target now); option structures (only single long options).
 - Price history tables; auth.

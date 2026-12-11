@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from retcom.advisor_api.service import card
+from retcom.agents_api.types import AgentId
 from retcom.auth.deps import CurrentUser
 from retcom.autopaper.models import AutoTrade
 from retcom.autopaper.trader import account_id
@@ -59,6 +60,7 @@ def meta(s: Strategy) -> dict[str, Any]:
     return {
         "id": s.id,
         "name": NAMES.get(s.id, s.id),
+        "agent": s.agent,
         "style": s.style,
         "timeframe": s.timeframe,
         "decides_at_ist": s.decide_at.strftime("%H:%M"),
@@ -156,11 +158,13 @@ def picks(db: Session, sids: list[str], since: datetime, now: datetime) -> list[
 
 
 @router.get("/overview")
-def overview(user: CurrentUser, db: SessionDep) -> dict[str, Any]:
+def overview(user: CurrentUser, db: SessionDep, agent: AgentId | None = None) -> dict[str, Any]:
     now = datetime.now(UTC)
     cards = []
     since = now - timedelta(hours=24)
     for sid, s in REGISTRY.items():
+        if agent and s.agent != agent:
+            continue
         today = picks(db, [sid], since, now)
         cards.append(
             {
@@ -235,9 +239,11 @@ def todays_picks(
     user: CurrentUser,
     db: SessionDep,
     hours: Annotated[int, Query(ge=1, le=168)] = 24,
+    agent: AgentId | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(UTC)
+    sids = [k for k, s in REGISTRY.items() if not agent or s.agent == agent]
     return {
         "as_of": now.isoformat(),
-        "items": picks(db, list(REGISTRY), now - timedelta(hours=hours), now),
+        "items": picks(db, sids, now - timedelta(hours=hours), now),
     }

@@ -64,16 +64,36 @@ STRATEGY_ACCOUNTS = {
     "options_intraday": ("opi", "Auto · Options intraday"),
     "options_weekly": ("opw", "Auto · Options weekly"),
 }
+# Agent books (multi-agent advisor): every risk-passed candidate of a trader agent, published or
+# not, trades in that agent's own paper sub-account, so each agent is judged on all its ideas.
+AGENT_ACCOUNTS = {
+    "news-trader": ("nw", "Agent · News"),
+    "fundamental-trader": ("fd", "Agent · Fundamental"),
+    "technical-trader": ("tc", "Agent · Technical"),
+    "fundtech-trader": ("ft", "Agent · Fund+Tech"),
+    "option-trader": ("op", "Agent · Options"),
+}
 BASKET_EXIT = time(15, 10)  # option baskets are squared off on expiry day at this IST time
 
 
-def account_id(user_id: int, strategy_id: str = "") -> str:
+def account_id(user_id: int, strategy_id: str = "", agent: str = "") -> str:
+    if agent in AGENT_ACCOUNTS:
+        return f"u{user_id}-ag-{AGENT_ACCOUNTS[agent][0]}"
     code = STRATEGY_ACCOUNTS.get(strategy_id, ("", ""))[0]
     return f"u{user_id}-auto-{code}" if code else f"u{user_id}-auto"
 
 
-def account_name(strategy_id: str) -> str:
+def account_name(strategy_id: str, agent: str = "") -> str:
+    if agent in AGENT_ACCOUNTS:
+        return AGENT_ACCOUNTS[agent][1]
     return STRATEGY_ACCOUNTS.get(strategy_id, ("", ACCOUNT_NAME))[1]
+
+
+def book_agent(rec: Any) -> str:
+    """Agent whose sub-account trades this pick: unpublished (agent-book) picks go to the owner
+    agent's account; published picks keep the leader's strategy accounts."""
+    agent = str(getattr(rec, "agent", "") or "")
+    return agent if agent in AGENT_ACCOUNTS and not getattr(rec, "published", True) else ""
 
 
 class Sender(Protocol):
@@ -297,9 +317,9 @@ class AutoTrader:
         self.now = now_fn or (lambda: datetime.now(UTC))
 
     async def ensure_account(
-        self, uid: int, risk: dict[str, Any], strategy_id: str = ""
+        self, uid: int, risk: dict[str, Any], strategy_id: str = "", agent: str = ""
     ) -> str | None:
-        aid = account_id(uid, strategy_id)
+        aid = account_id(uid, strategy_id, agent)
         with Session(self.engine) as db:
             acc = db.get(PM.Account, aid)
             if acc is not None:
@@ -308,12 +328,12 @@ class AutoTrader:
                 PM.Account(
                     id=aid,
                     owner_user_id=uid,
-                    name=account_name(strategy_id),
-                    kind="advisor",
+                    name=account_name(strategy_id, agent),
+                    kind="agent" if agent in AGENT_ACCOUNTS else "advisor",
                     capital=CAPITAL,
                     currency="INR",
                     broker_profile="angelone",
-                    risk_config={"auto_paper": True, "strategy_id": strategy_id},
+                    risk_config={"auto_paper": True, "strategy_id": strategy_id, "agent": agent},
                     active=True,
                 )
             )
@@ -507,7 +527,8 @@ class AutoTrader:
                 continue  # the shared auto account was switched off: no auto trading
             with Session(self.engine) as db:
                 for rec in self._candidates(db, uid, now):
-                    aid = await self.ensure_account(uid, risk, str(rec.strategy_id))
+                    agent = book_agent(rec)
+                    aid = await self.ensure_account(uid, risk, str(rec.strategy_id), agent)
                     if aid is None:
                         continue
                     row = AutoTrade(
@@ -521,6 +542,7 @@ class AutoTrader:
                         reason="",
                         attempts=0,
                         strategy_id=str(rec.strategy_id)[:40],
+                        agent=str(rec.agent or "")[:40],
                         legs=[],
                         created_at=now,
                         updated_at=now,

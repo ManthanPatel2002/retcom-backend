@@ -58,7 +58,7 @@ class Account(PaperBase):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     owner_user_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
     name: Mapped[str] = mapped_column(String(80))
-    kind: Mapped[str] = mapped_column(String(12))  # manual | advisor | deployment
+    kind: Mapped[str] = mapped_column(String(12))  # manual | advisor | agent | deployment
     capital: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(CHAR(3), default="INR")
     broker_profile: Mapped[str] = mapped_column(String(16), default="angelone")

@@ -220,7 +220,7 @@ def _admin(user: Any) -> None:
 def active_swing(db: Any) -> dict[str, str]:
     v = db.scalars(
         select(adb.StrategyVersion)
-        .where(adb.StrategyVersion.strategy_id == "swing", adb.StrategyVersion.status == "active")
+        .where(adb.StrategyVersion.strategy_id == "swing", adb.StrategyVersion.status == "approved")
         .order_by(adb.StrategyVersion.version.desc())
     ).first()
     return scan.SwingParams.from_dict(v.params).as_dict() if v else scan.SwingParams().as_dict()

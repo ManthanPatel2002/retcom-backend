@@ -43,6 +43,7 @@ class AutoTrade(AppBase):
     reason: Mapped[str] = mapped_column(String(120), default="")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     strategy_id: Mapped[str] = mapped_column(String(40), default="")
+    agent: Mapped[str] = mapped_column(String(40), default="")  # owner trader agent, "" = legacy
     # Option baskets: [{"token", "side", "qty", "order_id", "closed"}] per leg (else empty)
     legs: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(TZ)

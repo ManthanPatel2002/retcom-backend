@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from retcom.advisor_api import scan
 from retcom.advisor_api import service as svc
+from retcom.agents_api.types import AgentId
 from retcom.auth.deps import CurrentUser
 from retcom.db import SessionDep
 from retcom.trading.bridge import RedisDep
@@ -30,11 +31,13 @@ def recommendations(
     style: Style | None = None,
     scope: Literal["live", "all"] = "live",
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    agent: AgentId | None = None,
+    book: Literal["leader", "agent", "all"] = "leader",
 ) -> dict[str, Any]:
     now = _now()
     return {
         "as_of": now.isoformat(),
-        "items": svc.list_recs(db, now, style, scope == "live", limit),
+        "items": svc.list_recs(db, now, style, scope == "live", limit, agent, book),
     }
 
 

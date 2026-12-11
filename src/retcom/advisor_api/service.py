@@ -77,6 +77,10 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         "timeframe": r.timeframe,
         "strategy_id": r.strategy_id,
         "strategy_version": r.strategy_version,
+        "agent": r.agent or None,
+        "horizon": r.horizon or None,
+        "book": "leader" if r.published else "agent",
+        "decision_id": r.decision_id,
         "symbol": r.symbol,
         "exchange": r.exchange,
         "segment": r.segment,
@@ -112,11 +116,23 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
 
 
 def list_recs(
-    db: Session, now: datetime, style: str | None, live_only: bool, limit: int
+    db: Session,
+    now: datetime,
+    style: str | None,
+    live_only: bool,
+    limit: int,
+    agent: str | None = None,
+    book: str = "leader",
 ) -> list[dict[str, Any]]:
+    """``book``: leader (published recommendations, default), agent (agents' own paper books
+    only) or all. ``agent`` filters by owner agent id (validated by the router)."""
     q = select(adb.Recommendation).order_by(
         adb.Recommendation.confidence_score.desc(), adb.Recommendation.created_at.desc()
     )
+    if book != "all":
+        q = q.where(adb.Recommendation.published.is_(book == "leader"))
+    if agent:
+        q = q.where(adb.Recommendation.agent == agent)
     if live_only:
         q = q.where(adb.Recommendation.status.in_(OPEN), adb.Recommendation.valid_until > now)
     rows = db.scalars(q.limit(500)).all()
@@ -341,10 +357,24 @@ def performance(db: Session, now: datetime, window_days: int | None) -> dict[str
     if window_days is not None:
         where = and_(adb.PaperTrade.exit_at > now - timedelta(days=window_days))
     outs = store.closed_outcomes(db, where)
+    rows = db.execute(
+        select(adb.Recommendation.agent, adb.PaperTrade.net_pnl, adb.PaperTrade.r_multiple)
+        .join(adb.PaperTrade, adb.PaperTrade.rec_id == adb.Recommendation.id)
+        .where(
+            adb.PaperTrade.net_pnl.is_not(None),
+            adb.PaperTrade.r_multiple.is_not(None),
+            adb.Recommendation.agent != "",
+            *([where] if where is not None else []),
+        )
+    ).all()
+    by_agent = pf.by_group(
+        [pf.Outcome(a, n, rr) for a, n, rr in rows if n is not None and rr is not None]
+    )
     return {
         "window_days": window_days,
         "overall": pf.metrics(outs).as_dict(),
         "by_strategy": {k: m.as_dict() for k, m in pf.by_group(outs).items()},
+        "by_agent": {k: m.as_dict() for k, m in by_agent.items()},
         "note": f"Sample is small until {pf.MIN_SAMPLE} closed trades; win rate alone means little.",
     }
 
