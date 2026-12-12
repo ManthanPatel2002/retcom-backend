@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from retcom_market.md import bus
 from retcom_market.md.ws import SNAP, Tick
+from retcom_market.sim.events import PaperEventV1
 from retcom_market.sim.types import Level
 from sqlalchemy import select, text
 
@@ -176,6 +177,9 @@ def test_service_end_to_end_and_warm_start(clean_paper: None) -> None:
         "error": "request expired",
     }
     assert any('"kind":"fill"' in m for m in r.published["paper:ev:u1-main"])
+    # every published event is contract paper-event.v1 (Milestone D)
+    for m in r.published["paper:ev:u1-main"]:
+        assert PaperEventV1.model_validate_json(m).schema_version == "paper-event.v1"
     want = bus.want_from_json(r.hashes[bus.WANT]["paper-engine"])
     assert {w.token for w in want} == {"2885"} and want[0].priority == 0
 

@@ -29,8 +29,13 @@
   null before C; fixture regenerated and mirrored); push watcher validates ui:recs events with the stock-market
   UiEventV1 model (one authority) and ignores anything else; contract test against the stock-market event fixture.
   199 pass (also with no .env and no API keys), ruff/format/mypy clean.
+- 2026-12-12 (Milestone D, branch feat/milestone-d-historical-integrity): schema_compare.py (offline semantic diff of
+  schema-only dumps; reference build on the test server only, throwaway DB); paper service publishes only
+  paper-event.v1 (stock-market sim/events.to_wire; invalid events logged by kind + error count and dropped).
+  210 pass (209 + 1 skip with no .env, no API keys, no frontend next to it), ruff/format/mypy clean.
 ## Next
-- Milestones M1/B/C: integration review, then merge/deploy (user decision). After a deliberate card change:
+- Milestones M1/B/C/D: merge/deploy (user decision).
+- Live schema check (user-run, docs/MIGRATIONS.md §8.3): pg_dump --schema-only, then `python -m retcom.schema_compare diff`. After a deliberate card change:
   `UPDATE_CONTRACTS=1` and copy the fixture to the frontend.
 - M1: after merge, check old auto kill switches (no longer cleared at SOD).
 - Multi-agent go-live: `alembic upgrade head` (0010) after merge.

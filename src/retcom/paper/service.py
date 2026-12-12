@@ -24,6 +24,7 @@ from retcom_market.md import store as md_store
 from retcom_market.md.instruments import WS_EXCHANGE_TYPE
 from retcom_market.md.subs import SubRequest
 from retcom_market.md.ws import SNAP
+from retcom_market.sim import events as paper_events
 from retcom_market.sim import snapshot
 from retcom_market.sim.engine import Event
 from retcom_market.sim.rules import load_rules
@@ -53,12 +54,15 @@ def funds_key(account_id: str) -> str:
     return f"paper:funds:{account_id}"
 
 
-def event_json(ev: Event) -> str:
-    return json.dumps(
-        {"kind": ev.kind, "ts": ev.ts.isoformat(), "account_id": ev.account_id, "data": ev.data},
-        default=str,
-        separators=(",", ":"),
-    )
+def event_json(ev: Event) -> str | None:
+    """Contract paper-event.v1 (stock-market sim/events.py, the one authority). An event that
+    breaks it is logged by kind and error count and not published (never crashes the engine;
+    the state change itself was already persisted)."""
+    try:
+        return paper_events.to_wire(ev)
+    except ValidationError as e:
+        log.warning("paper event %r not published: %d contract errors", ev.kind, e.error_count())
+        return None
 
 
 @dataclass
@@ -127,7 +131,9 @@ class PaperService:
         if events or replies:
             pipe = self.redis.pipeline(transaction=False)
             for ev in events:
-                pipe.publish(event_channel(ev.account_id), event_json(ev))
+                wire = event_json(ev)
+                if wire is not None:
+                    pipe.publish(event_channel(ev.account_id), wire)
             for rid, body in replies:
                 if rid:
                     pipe.rpush(reply_key(rid), json.dumps(body, default=str))
