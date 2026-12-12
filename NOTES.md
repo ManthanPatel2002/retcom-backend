@@ -21,7 +21,13 @@
 - 2026-12-12 (M1, branch feat/m1-baseline, uncommitted): tests use a fresh throwaway DB per session with both migration
   chains (fixes the 31 stale-DB failures); autopaper routes validated picks to separate -v accounts and re-checks the strategy
   lifecycle before each order; recommendation cards return `validation`; funds view returns `daily_loss_breached`. 182 pass.
+- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, uncommitted): rec-card.v1 contract (advisor_api/contracts.py)
+  with lifecycle / risk / provenance blocks; golden fixture tests/contracts/rec_card.v1.json from a real pipeline record;
+  migration_meta.py (autogenerate sees all 22 tables, owned schemas only); migration integrity tests; eligibility agreement
+  and no-writer tests. 198 pass (also with no .env).
 ## Next
+- Milestone B: review, then commit (not yet authorised). After a deliberate card change: `UPDATE_CONTRACTS=1` and copy the
+  fixture to the frontend.
 - M1: after merge, check old auto kill switches (no longer cleared at SOD).
 - Multi-agent go-live: `alembic upgrade head` (0010) after merge.
 - Auto paper: multi-target partial exits (only first target now); option structures (only single long options).

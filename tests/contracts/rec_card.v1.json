@@ -1,0 +1,69 @@
+{
+  "agent": "technical-trader",
+  "book": "leader",
+  "confidence": "58",
+  "confidence_band": "medium",
+  "confidence_note": "Ranks ideas; NOT a probability of profit.",
+  "costs_est_inr": "197.64",
+  "created_at": "2026-12-07T14:00:00+00:00",
+  "currency": "INR",
+  "decision_id": "dec-0001",
+  "entry": "480.00000000",
+  "entry_type": "stop",
+  "exchange": "NSE",
+  "horizon": "swing",
+  "id": "rec-0001",
+  "instrument_id": "NSE:delivery:TATAMOTORS",
+  "lifecycle": {
+    "status": "approved",
+    "validation": "validated"
+  },
+  "live": true,
+  "lot_size": 1,
+  "lots": 121,
+  "option": null,
+  "phase": "paper",
+  "provenance": {
+    "correlation_id": "run-0001",
+    "data_as_of": "2026-12-07T14:00:00+00:00",
+    "decision_id": "dec-0001",
+    "pipeline": "leader",
+    "rules_version": "sha256:<rules>",
+    "sim_version": "<sim_version>",
+    "source": "agents.consensus"
+  },
+  "quantity": 121,
+  "record_schema_version": "rec.v1",
+  "reward_risk": "2.51",
+  "risk": {
+    "reasons": [],
+    "verdict": "approved"
+  },
+  "risk_inr": "2484.54",
+  "risk_pct": "0.49690800",
+  "run_id": "run-0001",
+  "schema_version": "rec-card.v1",
+  "sector": "auto",
+  "segment": "delivery",
+  "side": "BUY",
+  "status": "proposed",
+  "stop_loss": "461.10000000",
+  "strategy_id": "swing_s2_breakout",
+  "strategy_version": 1,
+  "style": "swing",
+  "symbol": "TATAMOTORS",
+  "targets": [
+    {
+      "pct_qty": 50,
+      "price": "518"
+    },
+    {
+      "pct_qty": 50,
+      "price": "537"
+    }
+  ],
+  "timeframe": "swing",
+  "valid_until": "2026-12-10T14:00:00+00:00",
+  "validation": "validated",
+  "why": "52-week-high breakout on 2x volume"
+}

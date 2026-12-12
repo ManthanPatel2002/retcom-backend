@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy.orm import Session
 
 from retcom.autopaper import trader as T
@@ -189,3 +190,35 @@ def test_pick_of_a_suspended_strategy_is_not_placed_even_on_paper() -> None:
     assert "place" not in snd.ops()
     (r,) = rows()
     assert r.status == "skipped" and r.reason == "lifecycle: LIFECYCLE_NOT_TRADING:suspended"
+
+
+@pytest.mark.parametrize(
+    "status", ["approved", "paper", "candidate", "backtested", "suspended", "retired", None]
+)
+def test_paper_trading_and_advisor_agree_on_eligibility(status: str | None) -> None:
+    """The advisor (store.submit) and auto paper read one rule: lifecycle.trade_eligibility."""
+    from retcom_market.agents.lifecycle import trade_eligibility
+
+    seed_instruments()
+    uid = make_user()
+    enable(uid)
+    if status is not None:
+        _version("swing_ft", status)
+    add_rec(strategy_id="swing_ft", record=_lc("unvalidated"))
+    with Session(get_engine()) as s:
+        allowed = trade_eligibility(s, "swing_ft", 1).allowed
+    snd = FakeSender()
+    placed = asyncio.run(trader(snd).sweep())
+    assert placed == (1 if allowed else 0)
+    assert allowed is (status in ("approved", "paper", None))
+
+
+def test_no_backend_module_writes_recommendations() -> None:
+    """Only stock-market's advisor.store.submit creates recommendation rows; the backend reads."""
+    import re
+    from pathlib import Path
+
+    src = Path(T.__file__).resolve().parents[1]
+    bad = re.compile(r"Recommendation\(|store\.submit\(|\.submit\(\s*s\s*,")
+    hits = [str(p) for p in src.rglob("*.py") if bad.search(p.read_text())]
+    assert hits == []
