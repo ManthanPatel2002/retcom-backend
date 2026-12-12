@@ -54,6 +54,15 @@ class ProvenanceV1(_Strict):
     rules_version: str | None
 
 
+class RegimeRefV1(_Strict):
+    """The regime snapshot the record was judged on (Milestone C, P-7); None before C."""
+
+    snapshot_id: str
+    source: Literal["same_run", "other_run"]  # other_run: the run had none; checked and named
+    as_of: AwareDatetime
+    age_s: Annotated[int, Field(ge=0)]
+
+
 class RecCardV1(_Strict):
     id: str
     run_id: str
@@ -99,3 +108,4 @@ class RecCardV1(_Strict):
     lifecycle: LifecycleV1
     risk: RiskV1
     provenance: ProvenanceV1
+    regime_snapshot: RegimeRefV1 | None

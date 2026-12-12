@@ -57,6 +57,7 @@ def is_live(r: adb.Recommendation, now: datetime) -> bool:
 
 
 CARD_SCHEMA_VERSION = "rec-card.v1"
+REGIME_KEYS = ("snapshot_id", "source", "as_of", "age_s")
 PROVENANCE_KEYS = (
     "pipeline",
     "source",
@@ -80,6 +81,7 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
     comp = rec.get("computed", {})
     lc = comp.get("lifecycle") or {}
     prov = comp.get("provenance") or {}
+    reg = comp.get("regime_provenance")
     validation = "validated" if lc.get("validation") == "validated" else "unvalidated"
     return {
         "id": r.id,
@@ -139,6 +141,7 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
             "reasons": [str(x) for x in comp.get("risk_reasons", [])],
         },
         "provenance": {k: prov.get(k) for k in PROVENANCE_KEYS},
+        "regime_snapshot": {k: reg[k] for k in REGIME_KEYS} if reg else None,
     }
 
 

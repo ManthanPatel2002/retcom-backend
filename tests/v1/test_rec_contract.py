@@ -134,6 +134,7 @@ def _normalized(card: dict[str, Any]) -> dict[str, Any]:
         confidence="58",
         confidence_band="medium",
     )
+    c["regime_snapshot"].update(snapshot_id="regime-0001", as_of=FIXED_NOW, age_s=0)
     c["provenance"].update(
         correlation_id="run-0001",
         data_as_of=FIXED_NOW,

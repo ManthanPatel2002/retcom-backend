@@ -8,6 +8,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -253,10 +254,39 @@ def test_rec_push_and_dead_device_cleanup(
     h = login(api)
     api.post("/api/v1/push/subscriptions", json={"endpoint": EP, "keys": KEYS}, headers=h)
     w = Watcher(get_engine(), redis)
-    assert asyncio.run(w.on_rec({"kind": "rec_expired", "symbol": "INFY"})) == 0
-    assert asyncio.run(w.on_rec({"kind": "rec_proposed", "symbol": "INFY", "side": "BUY"})) == 1
+    at = "2026-12-07T14:00:00+00:00"  # ui-event.v1: at, type and kind are required
+
+    def ev(**kw: Any) -> dict[str, Any]:
+        return {"at": at, "type": "rec", **kw}
+
+    assert asyncio.run(w.on_rec(ev(kind="rec_expired", symbol="INFY"))) == 0
+    assert asyncio.run(w.on_rec(ev(kind="rec_proposed", symbol="INFY", side="BUY"))) == 1
     assert sent[-1][1]["body"] == "BUY INFY (paper only)"
+    # a payload outside the contract is ignored, never pushed
+    assert asyncio.run(w.on_rec({"kind": "rec_proposed", "symbol": "INFY"})) == 0
     push._codes[EP] = 410  # type: ignore[attr-defined]
-    assert asyncio.run(w.on_rec({"kind": "rec_proposed", "symbol": "TCS"})) == 0
+    assert asyncio.run(w.on_rec(ev(kind="rec_proposed", symbol="TCS"))) == 0
     with Session(get_engine()) as db:
         assert db.scalars(select(PushSubscription)).all() == []
+
+
+def test_rec_push_accepts_the_stock_market_contract_fixture(
+    api: TestClient, redis: FakeRedis, vapid: None, sent: list[Any]
+) -> None:
+    """The backend reads the exact events the stock-market sends (ui-event.v1 golden fixture)."""
+    fixture = (
+        Path(__file__).resolve().parents[3]
+        / "stock-market"
+        / "tests"
+        / "contracts"
+        / "ui_event.v1.json"
+    )
+    if not fixture.exists():
+        pytest.skip("stock-market repo is not checked out next to backend (workspace-only check)")
+    make_user()
+    h = login(api)
+    api.post("/api/v1/push/subscriptions", json={"endpoint": EP, "keys": KEYS}, headers=h)
+    w = Watcher(get_engine(), redis)
+    events = [e["data"] for e in json.loads(fixture.read_text()) if e["ch"] == E.RECS]
+    assert events and [asyncio.run(w.on_rec(e)) for e in events] == [1]
+    assert sent[-1][1]["body"] == "BUY ABC (paper only)"
