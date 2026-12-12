@@ -244,6 +244,8 @@ def funds(core: PaperCore, account_id: str) -> dict[str, str]:
     start = e._day_start_equity.get(account_id, equity)
     lim = e.limits.get(account_id)
     return {
+        "schema_version": "paper-funds.v1",  # retcom/paper/contracts.py
+        "stale": "0",
         "currency": acc.currency,
         "cash": str(acc.cash),
         "margin_used": str(acc.margin_used),

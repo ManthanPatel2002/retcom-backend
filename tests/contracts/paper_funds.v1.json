@@ -1,0 +1,32 @@
+[
+ {
+  "available": "478939.66",
+  "cash": "499969.66",
+  "currency": "INR",
+  "daily_loss_breached": "1",
+  "day_pnl": "-1060.34",
+  "equity": "498939.66",
+  "kill_switch": "0",
+  "margin_used": "20000.00",
+  "schema_version": "paper-funds.v1",
+  "stale": "0"
+ },
+ {
+  "available": "500000",
+  "cash": "500000",
+  "currency": "INR",
+  "daily_loss_breached": "0",
+  "day_pnl": "0",
+  "equity": "500000",
+  "kill_switch": "0",
+  "margin_used": "0",
+  "schema_version": "paper-funds.v1",
+  "stale": "0"
+ },
+ {
+  "cash": "500000.00",
+  "currency": "INR",
+  "schema_version": "paper-funds.v1",
+  "stale": "1"
+ }
+]

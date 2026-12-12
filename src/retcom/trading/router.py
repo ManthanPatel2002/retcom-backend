@@ -5,6 +5,7 @@ belongs to that user on the server. Order writes go to the paper engine through 
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
@@ -12,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from retcom_market.advisor import db as adb
 from retcom_market.sim.rules import IST
 from retcom_market.sim.types import Product
@@ -23,12 +24,14 @@ from retcom.auth.deps import CurrentUser
 from retcom.auth.models import User
 from retcom.db import SessionDep, get_engine
 from retcom.market import payoff as PO
+from retcom.paper import contracts as funds_contract
 from retcom.paper import journal as J
 from retcom.paper import models as M
 from retcom.paper.commands import GttLeg, OrderIn, Price
 from retcom.paper.service import funds_key
 from retcom.trading.bridge import BridgeDep, RedisDep
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["trading"])
 PAGE_MAX = 500
 _SLUG = re.compile(r"[^a-z0-9]+")
@@ -113,17 +116,22 @@ async def create_account(
 async def get_funds(
     account_id: str, user: CurrentUser, db: SessionDep, r: RedisDep
 ) -> dict[str, str]:
+    """Contract ``paper-funds.v1`` (retcom/paper/contracts.py). A live view that breaks it is
+    logged and replaced by the stale ledger view (never served half-valid)."""
     own_account(db, user, account_id)
     raw = await r.get(funds_key(account_id))
-    if raw is None:
-        cash = db.scalar(
-            select(func.coalesce(func.sum(M.LedgerEntry.amount), 0)).where(
-                M.LedgerEntry.account_id == account_id
-            )
+    if raw is not None:
+        try:
+            data = json.loads(raw)
+            return funds_contract.to_wire({str(k): str(v) for k, v in data.items()})
+        except (ValueError, ValidationError) as e:
+            log.warning("funds view for an account broke paper-funds.v1: %s", type(e).__name__)
+    cash = db.scalar(
+        select(func.coalesce(func.sum(M.LedgerEntry.amount), 0)).where(
+            M.LedgerEntry.account_id == account_id
         )
-        return {"currency": "INR", "cash": str(cash), "stale": "1"}
-    data = json.loads(raw)
-    return {str(k): str(v) for k, v in data.items()}
+    )
+    return funds_contract.to_wire({"currency": "INR", "cash": str(cash), "stale": "1"})
 
 
 class FundsIn(_In):

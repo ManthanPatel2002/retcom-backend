@@ -33,7 +33,14 @@
   schema-only dumps; reference build on the test server only, throwaway DB); paper service publishes only
   paper-event.v1 (stock-market sim/events.to_wire; invalid events logged by kind + error count and dropped).
   210 pass (209 + 1 skip with no .env, no API keys, no frontend next to it), ruff/format/mypy clean.
+- 2026-12-12 (Milestone E, branch feat/milestone-e-platform-completion): paper-funds.v1 (retcom/paper/contracts.py
+  authority; core.funds stamps schema_version/stale; REST serves only valid views, else the stale ledger view; WS skips
+  broken views; golden fixture tests/contracts/paper_funds.v1.json mirrored to the frontend); requirements.lock records
+  the tested environment (Docker/CI unchanged, T-04). 220 pass (also with no .env and no API keys), ruff/format/mypy
+  clean, pip-audit clean.
 ## Next
+- Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
+  `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
 - Milestones M1/B/C/D: merge/deploy (user decision).
 - Live schema check (user-run, docs/MIGRATIONS.md §8.3): pg_dump --schema-only, then `python -m retcom.schema_compare diff`. After a deliberate card change:
   `UPDATE_CONTRACTS=1` and copy the fixture to the frontend.
