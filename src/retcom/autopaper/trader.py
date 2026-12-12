@@ -76,17 +76,35 @@ AGENT_ACCOUNTS = {
 BASKET_EXIT = time(15, 10)  # option baskets are squared off on expiry day at this IST time
 
 
-def account_id(user_id: int, strategy_id: str = "", agent: str = "") -> str:
+# Validated (approved-strategy) picks trade in their own accounts, ``…-v``, never mixed with the
+# unvalidated (paper-status) picks, whose results must not look like validated performance (M1).
+VALIDATED_SUFFIX = "-v"
+
+
+def rec_validation(rec: Any) -> str:
+    """'validated' only when the advisor recorded the pick's strategy version as approved at
+    publish time (record.computed.lifecycle); anything else, including old picks, is unvalidated."""
+    lc = (((getattr(rec, "record", None) or {}).get("computed") or {}).get("lifecycle")) or {}
+    return "validated" if lc.get("validation") == "validated" else "unvalidated"
+
+
+def account_id(
+    user_id: int, strategy_id: str = "", agent: str = "", validated: bool = False
+) -> str:
+    sfx = VALIDATED_SUFFIX if validated else ""
     if agent in AGENT_ACCOUNTS:
-        return f"u{user_id}-ag-{AGENT_ACCOUNTS[agent][0]}"
+        return f"u{user_id}-ag-{AGENT_ACCOUNTS[agent][0]}{sfx}"
     code = STRATEGY_ACCOUNTS.get(strategy_id, ("", ""))[0]
-    return f"u{user_id}-auto-{code}" if code else f"u{user_id}-auto"
+    return f"u{user_id}-auto-{code}{sfx}" if code else f"u{user_id}-auto{sfx}"
 
 
-def account_name(strategy_id: str, agent: str = "") -> str:
-    if agent in AGENT_ACCOUNTS:
-        return AGENT_ACCOUNTS[agent][1]
-    return STRATEGY_ACCOUNTS.get(strategy_id, ("", ACCOUNT_NAME))[1]
+def account_name(strategy_id: str, agent: str = "", validated: bool = False) -> str:
+    base = (
+        AGENT_ACCOUNTS[agent][1]
+        if agent in AGENT_ACCOUNTS
+        else STRATEGY_ACCOUNTS.get(strategy_id, ("", ACCOUNT_NAME))[1]
+    )
+    return f"{base} · validated" if validated else base
 
 
 def book_agent(rec: Any) -> str:
@@ -94,6 +112,15 @@ def book_agent(rec: Any) -> str:
     agent's account; published picks keep the leader's strategy accounts."""
     agent = str(getattr(rec, "agent", "") or "")
     return agent if agent in AGENT_ACCOUNTS and not getattr(rec, "published", True) else ""
+
+
+def _lifecycle_block(db: Session, rec: Any) -> str:
+    """Re-check the strategy version NOW: a pick published before its strategy was suspended,
+    retired or had unvalidated paper trading switched off must not be placed, even on paper."""
+    from retcom_market.agents.lifecycle import trade_eligibility
+
+    e = trade_eligibility(db, str(rec.strategy_id), int(rec.strategy_version))
+    return "" if e.allowed else f"lifecycle: {e.reason}"[:120]
 
 
 class Sender(Protocol):
@@ -317,9 +344,14 @@ class AutoTrader:
         self.now = now_fn or (lambda: datetime.now(UTC))
 
     async def ensure_account(
-        self, uid: int, risk: dict[str, Any], strategy_id: str = "", agent: str = ""
+        self,
+        uid: int,
+        risk: dict[str, Any],
+        strategy_id: str = "",
+        agent: str = "",
+        validated: bool = False,
     ) -> str | None:
-        aid = account_id(uid, strategy_id, agent)
+        aid = account_id(uid, strategy_id, agent, validated)
         with Session(self.engine) as db:
             acc = db.get(PM.Account, aid)
             if acc is not None:
@@ -328,12 +360,17 @@ class AutoTrader:
                 PM.Account(
                     id=aid,
                     owner_user_id=uid,
-                    name=account_name(strategy_id, agent),
+                    name=account_name(strategy_id, agent, validated),
                     kind="agent" if agent in AGENT_ACCOUNTS else "advisor",
                     capital=CAPITAL,
                     currency="INR",
                     broker_profile="angelone",
-                    risk_config={"auto_paper": True, "strategy_id": strategy_id, "agent": agent},
+                    risk_config={
+                        "auto_paper": True,
+                        "strategy_id": strategy_id,
+                        "agent": agent,
+                        "validation": "validated" if validated else "unvalidated",
+                    },
                     active=True,
                 )
             )
@@ -528,7 +565,10 @@ class AutoTrader:
             with Session(self.engine) as db:
                 for rec in self._candidates(db, uid, now):
                     agent = book_agent(rec)
-                    aid = await self.ensure_account(uid, risk, str(rec.strategy_id), agent)
+                    validated = rec_validation(rec) == "validated"
+                    aid = await self.ensure_account(
+                        uid, risk, str(rec.strategy_id), agent, validated
+                    )
                     if aid is None:
                         continue
                     row = AutoTrade(
@@ -547,7 +587,11 @@ class AutoTrader:
                         created_at=now,
                         updated_at=now,
                     )
-                    await self._place(db, row, rec, aid, risk, now)
+                    blocked = _lifecycle_block(db, rec)
+                    if blocked:
+                        row.reason = blocked
+                    else:
+                        await self._place(db, row, rec, aid, risk, now)
                     placed += row.status == "placed"
                     db.add(row)
                     db.commit()

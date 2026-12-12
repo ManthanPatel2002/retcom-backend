@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 from retcom_market.md import bus
 from retcom_market.md import db as mdb
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from retcom.auth.service import create_user
@@ -71,38 +70,6 @@ class FakeBridge:
     async def send(self, cmd: dict[str, Any]) -> dict[str, Any]:
         self.sent.append(cmd)
         return {"ok": True, "op": cmd["op"]}
-
-
-@pytest.fixture(scope="session", autouse=True)
-def md_tables(migrated_db: None) -> Iterator[None]:
-    eng = get_engine()
-    with eng.begin() as c:
-        c.execute(text("CREATE SCHEMA IF NOT EXISTS md"))
-    mdb.metadata.create_all(eng)
-    from retcom_market.advisor import db as adb
-    from retcom_market.news import db as ndb
-
-    with eng.begin() as c:
-        c.execute(text("CREATE SCHEMA IF NOT EXISTS advisor"))
-        c.execute(text("CREATE SCHEMA IF NOT EXISTS news"))
-    adb.metadata.create_all(eng)
-    ndb.metadata.create_all(eng)
-    yield
-
-
-@pytest.fixture(autouse=True)
-def clean_v1() -> Iterator[None]:
-    yield
-    with get_engine().begin() as c:
-        c.execute(
-            text(
-                "TRUNCATE app.users, app.refresh_tokens, app.login_attempts, app.audit_log, "
-                "paper.watchlist_items, paper.watchlists, paper.order_events, paper.fills, "
-                "paper.ledger_entries, paper.positions, paper.holdings, paper.alerts, "
-                "paper.engine_state, paper.orders, paper.accounts, md.instruments RESTART IDENTITY "
-                "CASCADE"
-            )
-        )
 
 
 @pytest.fixture

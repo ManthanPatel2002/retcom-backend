@@ -18,7 +18,11 @@
   account per 5-style strategy (u{id}-auto-swing|lt|idn|opi|opw), option baskets (wings first, squared off on
   expiry day); migration 0009 (auto_trades.strategy_id, legs); `journal_for` helper. 167 tests.
 - 2026-12-11 (branch feat/multi-agent): `/api/v1/agents*` + `/skills` (reads for users; pause/promote/research admin-only, CSRF, 10 writes/min, audited), `?agent=`/`?book=` on advisor recs + paper hub, `by_agent` performance, agent paper sub-accounts (`u{id}-ag-xx`, kind=agent), migration 0010 `auto_trades.agent`. Tests 177 pass (isolated DB).
+- 2026-12-12 (M1, branch feat/m1-baseline, uncommitted): tests use a fresh throwaway DB per session with both migration
+  chains (fixes the 31 stale-DB failures); autopaper routes validated picks to separate -v accounts and re-checks the strategy
+  lifecycle before each order; recommendation cards return `validation`; funds view returns `daily_loss_breached`. 182 pass.
 ## Next
+- M1: after merge, check old auto kill switches (no longer cleared at SOD).
 - Multi-agent go-live: `alembic upgrade head` (0010) after merge.
 - Auto paper: multi-target partial exits (only first target now); option structures (only single long options).
 - Price history tables; auth.

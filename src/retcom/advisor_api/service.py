@@ -77,6 +77,12 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         "timeframe": r.timeframe,
         "strategy_id": r.strategy_id,
         "strategy_version": r.strategy_version,
+        # 'validated' only if the strategy version was approved (gates passed) when published
+        "validation": (
+            "validated"
+            if (comp.get("lifecycle") or {}).get("validation") == "validated"
+            else "unvalidated"
+        ),
         "agent": r.agent or None,
         "horizon": r.horizon or None,
         "book": "leader" if r.published else "agent",

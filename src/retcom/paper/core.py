@@ -251,6 +251,8 @@ def funds(core: PaperCore, account_id: str) -> dict[str, str]:
         "equity": str(equity),
         "day_pnl": str(equity - start),
         "kill_switch": "1" if lim and lim.kill_switch else "0",
+        # daily loss limit hit this session: new entries blocked, exits allowed (engine RMS)
+        "daily_loss_breached": "1" if lim and lim.loss_breached_at is not None else "0",
     }
 
 
