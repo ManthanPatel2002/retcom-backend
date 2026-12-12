@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy.orm import Session
 
 from retcom.autopaper import trader as T
@@ -134,3 +135,90 @@ def test_basket_squared_off_on_expiry_day() -> None:
     if at.date() == EXP:  # (skipped when the seeded expiry falls on a weekend)
         assert [c["order"]["side"] for c in closes] == ["BUY", "BUY", "SELL", "SELL"]
         assert rows()[0].status == "done" and all(x["closed"] for x in rows()[0].legs)
+
+
+def _version(sid: str, status: str) -> None:
+    from retcom_market.advisor import db as adb
+
+    with Session(get_engine()) as s:
+        s.add(adb.StrategyVersion(strategy_id=sid, version=1, status=status, params={}, metrics={}))
+        s.commit()
+
+
+def _lc(validation: str) -> dict[str, Any]:
+    return {
+        "candidate": {"instrument": {"exchange": "NSE", "symbol": "RELIANCE"}},
+        "computed": {"lifecycle": {"status": "x", "validation": validation}},
+    }
+
+
+def test_validated_picks_get_their_own_accounts() -> None:
+    assert T.account_id(7, "swing_ft", validated=True) == "u7-auto-swing-v"
+    assert T.account_id(7, agent="fundtech-trader", validated=True) == "u7-ag-ft-v"
+    assert T.account_name("swing_ft", validated=True) == "Auto · Swing · validated"
+    assert all(len(T.account_id(10**9, k, validated=True)) <= 32 for k in T.STRATEGY_ACCOUNTS)
+    assert T.rec_validation(rec(record=_lc("validated"))) == "validated"
+    assert T.rec_validation(rec(record={})) == "unvalidated"  # old picks: never validated
+
+
+def test_sweep_keeps_unvalidated_and_validated_apart() -> None:
+    seed_instruments()
+    uid = make_user()
+    enable(uid)
+    _version("swing_ft", "approved")
+    add_rec(strategy_id="swing_ft", record=_lc("validated"))
+    add_rec(strategy_id="swing_ft", symbol="RELIANCE", record=_lc("unvalidated"))
+    snd = FakeSender()
+    asyncio.run(trader(snd).sweep())
+    placed = sorted(c["account_id"] for c in snd.sent if c["op"] == "place")
+    assert placed == [f"u{uid}-auto-swing", f"u{uid}-auto-swing-v"]
+    with Session(get_engine()) as s:
+        v = s.get(PM.Account, f"u{uid}-auto-swing-v")
+        u = s.get(PM.Account, f"u{uid}-auto-swing")
+        assert v is not None and v.risk_config["validation"] == "validated"
+        assert u is not None and u.risk_config["validation"] == "unvalidated"
+
+
+def test_pick_of_a_suspended_strategy_is_not_placed_even_on_paper() -> None:
+    seed_instruments()
+    uid = make_user()
+    enable(uid)
+    _version("swing_ft", "suspended")
+    add_rec(strategy_id="swing_ft", record=_lc("unvalidated"))
+    snd = FakeSender()
+    assert asyncio.run(trader(snd).sweep()) == 0
+    assert "place" not in snd.ops()
+    (r,) = rows()
+    assert r.status == "skipped" and r.reason == "lifecycle: LIFECYCLE_NOT_TRADING:suspended"
+
+
+@pytest.mark.parametrize(
+    "status", ["approved", "paper", "candidate", "backtested", "suspended", "retired", None]
+)
+def test_paper_trading_and_advisor_agree_on_eligibility(status: str | None) -> None:
+    """The advisor (store.submit) and auto paper read one rule: lifecycle.trade_eligibility."""
+    from retcom_market.agents.lifecycle import trade_eligibility
+
+    seed_instruments()
+    uid = make_user()
+    enable(uid)
+    if status is not None:
+        _version("swing_ft", status)
+    add_rec(strategy_id="swing_ft", record=_lc("unvalidated"))
+    with Session(get_engine()) as s:
+        allowed = trade_eligibility(s, "swing_ft", 1).allowed
+    snd = FakeSender()
+    placed = asyncio.run(trader(snd).sweep())
+    assert placed == (1 if allowed else 0)
+    assert allowed is (status in ("approved", "paper", None))
+
+
+def test_no_backend_module_writes_recommendations() -> None:
+    """Only stock-market's advisor.store.submit creates recommendation rows; the backend reads."""
+    import re
+    from pathlib import Path
+
+    src = Path(T.__file__).resolve().parents[1]
+    bad = re.compile(r"Recommendation\(|store\.submit\(|\.submit\(\s*s\s*,")
+    hits = [str(p) for p in src.rglob("*.py") if bad.search(p.read_text())]
+    assert hits == []

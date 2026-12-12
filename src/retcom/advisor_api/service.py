@@ -56,6 +56,19 @@ def is_live(r: adb.Recommendation, now: datetime) -> bool:
     return r.status in OPEN and r.valid_until.astimezone(UTC) > now
 
 
+CARD_SCHEMA_VERSION = "rec-card.v1"
+REGIME_KEYS = ("snapshot_id", "source", "as_of", "age_s")
+PROVENANCE_KEYS = (
+    "pipeline",
+    "source",
+    "correlation_id",
+    "decision_id",
+    "data_as_of",
+    "sim_version",
+    "rules_version",
+)
+
+
 def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
     rec = r.record or {}
     cand = rec.get("candidate", {})
@@ -66,6 +79,10 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         "",
     )
     comp = rec.get("computed", {})
+    lc = comp.get("lifecycle") or {}
+    prov = comp.get("provenance") or {}
+    reg = comp.get("regime_provenance")
+    validation = "validated" if lc.get("validation") == "validated" else "unvalidated"
     return {
         "id": r.id,
         "run_id": r.run_id,
@@ -77,6 +94,8 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         "timeframe": r.timeframe,
         "strategy_id": r.strategy_id,
         "strategy_version": r.strategy_version,
+        # 'validated' only if the strategy version was approved (gates passed) when published
+        "validation": validation,
         "agent": r.agent or None,
         "horizon": r.horizon or None,
         "book": "leader" if r.published else "agent",
@@ -112,6 +131,17 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         "why": why,
         "phase": r.phase,
         "currency": "INR",
+        # contract rec-card.v1 (docs/CONTRACTS.md): explicit blocks, null for older records
+        "schema_version": CARD_SCHEMA_VERSION,
+        "record_schema_version": rec.get("schema_version"),
+        "instrument_id": prov.get("instrument_id"),
+        "lifecycle": {"status": lc.get("status"), "validation": validation},
+        "risk": {
+            "verdict": comp.get("verdict"),
+            "reasons": [str(x) for x in comp.get("risk_reasons", [])],
+        },
+        "provenance": {k: prov.get(k) for k in PROVENANCE_KEYS},
+        "regime_snapshot": {k: reg[k] for k in REGIME_KEYS} if reg else None,
     }
 
 

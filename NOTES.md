@@ -18,7 +18,33 @@
   account per 5-style strategy (u{id}-auto-swing|lt|idn|opi|opw), option baskets (wings first, squared off on
   expiry day); migration 0009 (auto_trades.strategy_id, legs); `journal_for` helper. 167 tests.
 - 2026-12-11 (branch feat/multi-agent): `/api/v1/agents*` + `/skills` (reads for users; pause/promote/research admin-only, CSRF, 10 writes/min, audited), `?agent=`/`?book=` on advisor recs + paper hub, `by_agent` performance, agent paper sub-accounts (`u{id}-ag-xx`, kind=agent), migration 0010 `auto_trades.agent`. Tests 177 pass (isolated DB).
+- 2026-12-12 (M1, branch feat/m1-baseline, uncommitted): tests use a fresh throwaway DB per session with both migration
+  chains (fixes the 31 stale-DB failures); autopaper routes validated picks to separate -v accounts and re-checks the strategy
+  lifecycle before each order; recommendation cards return `validation`; funds view returns `daily_loss_breached`. 182 pass.
+- 2026-12-12 (Milestone B, branch feat/milestone-b-core-integrity, committed 21ca451): rec-card.v1 contract (advisor_api/contracts.py)
+  with lifecycle / risk / provenance blocks; golden fixture tests/contracts/rec_card.v1.json from a real pipeline record;
+  migration_meta.py (autogenerate sees all 22 tables, owned schemas only); migration integrity tests; eligibility agreement
+  and no-writer tests. 198 pass (also with no .env).
+- 2026-12-12 (Milestone C, branch feat/milestone-c-data-integrity): rec-card.v1 gains `regime_snapshot` (additive,
+  null before C; fixture regenerated and mirrored); push watcher validates ui:recs events with the stock-market
+  UiEventV1 model (one authority) and ignores anything else; contract test against the stock-market event fixture.
+  199 pass (also with no .env and no API keys), ruff/format/mypy clean.
+- 2026-12-12 (Milestone D, branch feat/milestone-d-historical-integrity): schema_compare.py (offline semantic diff of
+  schema-only dumps; reference build on the test server only, throwaway DB); paper service publishes only
+  paper-event.v1 (stock-market sim/events.to_wire; invalid events logged by kind + error count and dropped).
+  210 pass (209 + 1 skip with no .env, no API keys, no frontend next to it), ruff/format/mypy clean.
+- 2026-12-12 (Milestone E, branch feat/milestone-e-platform-completion): paper-funds.v1 (retcom/paper/contracts.py
+  authority; core.funds stamps schema_version/stale; REST serves only valid views, else the stale ledger view; WS skips
+  broken views; golden fixture tests/contracts/paper_funds.v1.json mirrored to the frontend); requirements.lock records
+  the tested environment (Docker/CI unchanged, T-04). 220 pass (also with no .env and no API keys), ruff/format/mypy
+  clean, pip-audit clean.
 ## Next
+- Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
+  `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
+- Milestones M1/B/C/D: merge/deploy (user decision).
+- Live schema check (user-run, docs/MIGRATIONS.md §8.3): pg_dump --schema-only, then `python -m retcom.schema_compare diff`. After a deliberate card change:
+  `UPDATE_CONTRACTS=1` and copy the fixture to the frontend.
+- M1: after merge, check old auto kill switches (no longer cleared at SOD).
 - Multi-agent go-live: `alembic upgrade head` (0010) after merge.
 - Auto paper: multi-target partial exits (only first target now); option structures (only single long options).
 - Price history tables; auth.

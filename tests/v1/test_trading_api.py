@@ -149,8 +149,24 @@ def test_views_read_engine_projections(api: TestClient, redis: FakeRedis) -> Non
         )
     funds = api.get(f"/api/v1/accounts/{aid}/funds").json()
     assert funds["stale"] == "1" and Decimal(funds["cash"]) == Decimal("499976.32")
+    live = {
+        "schema_version": "paper-funds.v1",
+        "stale": "0",
+        "currency": "INR",
+        "cash": "1",
+        "margin_used": "0",
+        "available": "1",
+        "equity": "1",
+        "day_pnl": "0",
+        "kill_switch": "0",
+        "daily_loss_breached": "0",
+    }
+    redis.kv[f"paper:funds:{aid}"] = json.dumps(live)
+    assert api.get(f"/api/v1/accounts/{aid}/funds").json() == live
+    # Milestone E: a view that breaks paper-funds.v1 is never served; the ledger view is
     redis.kv[f"paper:funds:{aid}"] = json.dumps({"cash": "1", "available": "1"})
-    assert api.get(f"/api/v1/accounts/{aid}/funds").json() == {"cash": "1", "available": "1"}
+    broken = api.get(f"/api/v1/accounts/{aid}/funds").json()
+    assert broken["stale"] == "1" and Decimal(broken["cash"]) == Decimal("499976.32")
     assert api.get(f"/api/v1/accounts/{aid}/trades").json()[0]["qty"] == 10
     ch = api.get(f"/api/v1/accounts/{aid}/reports/charges").json()
     assert ch == {"stt": "10.00", "gst": "13.68", "total": "23.68"}

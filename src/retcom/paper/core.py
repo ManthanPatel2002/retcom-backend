@@ -244,6 +244,8 @@ def funds(core: PaperCore, account_id: str) -> dict[str, str]:
     start = e._day_start_equity.get(account_id, equity)
     lim = e.limits.get(account_id)
     return {
+        "schema_version": "paper-funds.v1",  # retcom/paper/contracts.py
+        "stale": "0",
         "currency": acc.currency,
         "cash": str(acc.cash),
         "margin_used": str(acc.margin_used),
@@ -251,6 +253,8 @@ def funds(core: PaperCore, account_id: str) -> dict[str, str]:
         "equity": str(equity),
         "day_pnl": str(equity - start),
         "kill_switch": "1" if lim and lim.kill_switch else "0",
+        # daily loss limit hit this session: new entries blocked, exits allowed (engine RMS)
+        "daily_loss_breached": "1" if lim and lim.loss_breached_at is not None else "0",
     }
 
 

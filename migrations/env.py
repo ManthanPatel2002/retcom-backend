@@ -3,15 +3,16 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from retcom import models  # noqa: F401  (registers tables on Base.metadata)
 from retcom.config import get_settings
-from retcom.db import Base
+from retcom.migration_meta import include_name, target_metadata
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+# Autogenerate only (upgrade/downgrade run the revision files): all backend models, only the
+# backend's schemas. Before Milestone B this was Base.metadata alone (1 of 22 tables).
+TARGET = target_metadata()
 
 
 def get_url() -> str:
@@ -20,7 +21,13 @@ def get_url() -> str:
 
 
 def run_migrations_offline() -> None:
-    context.configure(url=get_url(), target_metadata=target_metadata, literal_binds=True)
+    context.configure(
+        url=get_url(),
+        target_metadata=TARGET,
+        include_schemas=True,
+        include_name=include_name,
+        literal_binds=True,
+    )
     with context.begin_transaction():
         context.run_migrations()
 
@@ -28,7 +35,13 @@ def run_migrations_offline() -> None:
 def run_migrations_online() -> None:
     engine = create_engine(get_url())
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection,
+            target_metadata=TARGET,
+            include_schemas=True,
+            include_name=include_name,
+            compare_type=True,
+        )
         with context.begin_transaction():
             context.run_migrations()
     engine.dispose()

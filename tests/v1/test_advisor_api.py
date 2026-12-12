@@ -124,6 +124,7 @@ def test_cards_summary_and_detail(api: TestClient) -> None:
     body = api.get("/api/v1/advisor/recommendations").json()
     assert [c["symbol"] for c in body["items"]] == ["TATAMOTORS", "NIFTY"]
     c = body["items"][0]
+    assert c["validation"] == "unvalidated"  # no lifecycle record: never shown as validated
     assert c["confidence"] == "78" and "NOT a probability" in c["confidence_note"]
     assert c["why"] == "Weekly flag breakout" and c["side"] == "BUY" and c["currency"] == "INR"
     opts = api.get("/api/v1/advisor/recommendations?style=options").json()["items"]
@@ -212,3 +213,17 @@ def test_risk_today_zero_cap() -> None:
     cfg = load_risk_config()
     rt = svc.risk_today_calc(cfg, Decimal(0), Decimal(-10), Decimal(0))
     assert rt.used_pct == 0
+
+
+def test_card_shows_validated_only_for_approved_versions(api: TestClient) -> None:
+    make_user()
+    login(api)
+    with Session(get_engine()) as s:
+        rid = add_rec(s)
+        rec = s.get(adb.Recommendation, rid)
+        assert rec is not None
+        lc = {"status": "approved", "validation": "validated", "strategy_version": 1}
+        rec.record = {**rec.record, "computed": {**rec.record["computed"], "lifecycle": lc}}
+        s.commit()
+    (c,) = api.get("/api/v1/advisor/recommendations").json()["items"]
+    assert c["validation"] == "validated"

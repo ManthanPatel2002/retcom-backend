@@ -13,12 +13,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import anyio
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 from retcom_market.md import bus
 from sqlalchemy.orm import Session
 
@@ -28,12 +30,14 @@ from retcom.auth.models import User
 from retcom.config import get_settings
 from retcom.db import get_engine
 from retcom.market import quotes as Q
+from retcom.paper import contracts as funds_contract
 from retcom.paper import models as M
 from retcom.paper.service import event_channel, funds_key
 from retcom.system import events as E
 from retcom.system.router import snapshot
 from retcom.trading.bridge import _redis
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 MAX_TOKENS = 200
 MAX_MSG = 4096
@@ -111,7 +115,14 @@ async def stream(ws: WebSocket) -> None:
                 for aid in sorted(accounts):
                     f = await r.get(funds_key(aid))
                     if f:
-                        await send("funds", json.loads(f), account_id=aid)
+                        try:  # paper-funds.v1: a broken view is not pushed (REST falls back)
+                            view = funds_contract.to_wire(
+                                {str(k): str(v) for k, v in json.loads(f).items()}
+                            )
+                        except (ValueError, ValidationError):
+                            log.warning("funds view broke paper-funds.v1; not pushed")
+                            continue
+                        await send("funds", view, account_id=aid)
             if "indices" in subs and tick % 4 == 0:
                 await push_indices()
             if "system" in subs and tick % 20 == 1:

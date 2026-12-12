@@ -17,6 +17,8 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from pydantic import ValidationError
+from retcom_market.advisor.notify import UiEventV1
 from retcom_market.md import bus
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
@@ -166,11 +168,18 @@ class Watcher:
             return n
 
     async def on_rec(self, payload: dict[str, Any]) -> int:
-        """New advisor pick → push to users who opted in (and have a device)."""
-        if payload.get("kind") != "rec_proposed":
+        """New advisor pick → push to users who opted in (and have a device). The payload must
+        be a ``ui-event.v1`` event (stock-market ``advisor.notify.UiEventV1``, the one schema
+        authority); anything else is ignored."""
+        try:
+            ev = UiEventV1.model_validate(payload)
+        except ValidationError:
+            log.warning("rec push: event refused by the ui-event.v1 contract")
             return 0
-        sym = str(payload.get("symbol") or "a stock")[:30]
-        side = str(payload.get("side") or "")[:5]
+        if ev.kind != "rec_proposed":
+            return 0
+        sym = (ev.symbol or "a stock")[:30]
+        side = ev.side or ""
         with Session(self.engine) as db:
             uids = db.scalars(select(PushSubscription.user_id).distinct()).all()
             n = 0

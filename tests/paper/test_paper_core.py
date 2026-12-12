@@ -18,7 +18,7 @@ from retcom_market.sim.types import (
 )
 
 from retcom.paper import commands as C
-from retcom.paper.core import CommandError, PaperCore
+from retcom.paper.core import CommandError, PaperCore, funds
 
 D = Decimal
 DAY = date(2026, 12, 8)
@@ -181,6 +181,19 @@ def test_limits_and_funds(core: PaperCore) -> None:
     assert r["status"] == "REJECTED"
     out = core.apply(cmd({"op": "add_funds", "account_id": "u1-main", "amount": "1000"}), at(10, 0))
     assert D(str(out["cash"])) == D("501000")
+
+
+def test_daily_loss_breach_shows_in_funds_and_blocks_entries(core: PaperCore) -> None:
+    core.on_time(at(9, 0))  # session start: day-start equity is taken here
+    core.apply(cmd({"op": "limits", "account_id": "u1-main", "daily_loss_limit": "500"}), at(10, 0))
+    assert place(core, qty=100)["status"] == "FILLED"
+    assert funds(core, "u1-main")["daily_loss_breached"] == "0"
+    core.on_quote(q("2885", "990", at(10, 5)), at(10, 5))
+    core.on_time(at(10, 5))
+    f = funds(core, "u1-main")
+    assert f["daily_loss_breached"] == "1" and f["kill_switch"] == "0"
+    assert D(f["day_pnl"]) <= D("-500")  # MTM loss + charges, not only realized P&L
+    assert place(core, qty=1)["status"] == "REJECTED"
 
 
 def test_clock_square_off_and_expiry_settlement(core: PaperCore) -> None:
