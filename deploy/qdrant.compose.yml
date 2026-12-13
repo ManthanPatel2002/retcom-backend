@@ -1,0 +1,21 @@
+# Qdrant vector store for the advisor chat's knowledge search (docs/advisor-chat/DECISIONS.md AC-2, AC-7).
+# Its own compose project, so it never touches the main stack's db/redis containers:
+#   docker compose -p retcom-rag -f deploy/qdrant.compose.yml --env-file .env up -d
+# Bound to 127.0.0.1 only. QDRANT_API_KEY (in .env) turns on API-key auth; empty = no auth (localhost only).
+# The data is a derived index: it can always be rebuilt with `stock-market/bin/kb index --full`.
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QDRANT_PORT:-6333}:6333"
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__LOG_LEVEL: WARN
+    volumes:
+      - qdrant_data:/qdrant/storage
+    mem_limit: 512m
+
+volumes:
+  qdrant_data:
