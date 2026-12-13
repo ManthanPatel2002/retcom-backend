@@ -49,6 +49,7 @@ EXPECTED = {
     "screen_long_term",
     "strategy_attribution",
     "get_recommendations",
+    "request_research",
 }
 
 
@@ -79,7 +80,10 @@ def _walk(node: Any) -> Iterator[dict[str, Any]]:
 
 def test_registry_is_exactly_the_reviewed_tool_set() -> None:
     assert set(tools.REGISTRY) == EXPECTED
-    assert [n for n, t in tools.REGISTRY.items() if t.admin_only] == ["request_backtest"]
+    assert sorted(n for n, t in tools.REGISTRY.items() if t.admin_only) == [
+        "request_backtest",
+        "request_research",
+    ]
 
 
 def test_schemas_are_strict_and_carry_no_identity_fields() -> None:
@@ -101,7 +105,8 @@ def test_specs_hide_admin_tools_from_users_and_are_ordered() -> None:
 
 def test_tools_never_write_trade_or_run_code() -> None:
     """Static guard: no broker or trading imports, no session writes, no raw SQL, no code
-    execution anywhere in the tools package."""
+    execution anywhere in the tools package (the one admin write, a research request, goes
+    through the agents service)."""
     banned_imports = (
         "retcom.trading",
         "retcom.broker_api",

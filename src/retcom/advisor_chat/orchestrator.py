@@ -34,6 +34,11 @@ EXECUTION_TEXT = (
     "only. I can analyse a stock, check a setup, or build a paper plan with entry, stop and "
     "risk for you to review."
 )
+LIFECYCLE_TEXT = (
+    "I can't approve, promote, retire or roll back a strategy: those changes need the recorded "
+    "backtest and paper gates and are made by you in the app (AI Agents → Strategy Factory). I "
+    "can show a strategy's gate results, lineage and what approval would still need."
+)
 OFF_TOPIC_TEXT = (
     "I can only help with Indian market research: stocks, F&O, strategies, risk and your paper "
     "portfolio. Ask me about a company, a setup or a concept."
@@ -146,6 +151,7 @@ async def run_turn(
     except LLMError:
         provider = None
 
+    ctx.extras["user_text"] = req.text  # tools that need the user's own consent check it
     # 1. intent (rules; the model only when the rules cannot decide)
     lookup = make_lookup(ctx.db)
     res = intents.detect(req.text, lookup, bool(req.history))
@@ -179,7 +185,13 @@ async def run_turn(
     if res.clarify:
         fixed = res.clarify
     elif res.intent == "out_of_scope":
-        fixed = EXECUTION_TEXT if intents.is_execution_request(req.text) else OFF_TOPIC_TEXT
+        fixed = (
+            EXECUTION_TEXT
+            if intents.is_execution_request(req.text)
+            else LIFECYCLE_TEXT
+            if intents.is_lifecycle_request(req.text)
+            else OFF_TOPIC_TEXT
+        )
     elif res.intent == "preference_update":
         fixed = on_preference(req.text) if on_preference else PREFS_UNAVAILABLE
     else:

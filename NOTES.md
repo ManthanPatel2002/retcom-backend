@@ -62,6 +62,11 @@
   /analysis/{id}, /feedback, /preferences GET/DELETE. Owner-scoped (404), CSRF on writes, strict bodies, limits (429).
   `request_id.py`: pure-ASGI X-Request-ID middleware (safe client ids kept). New settings ADVISOR_MD_DATA_DIR,
   ADVISOR_RAG_ENABLED. Golden fixture tests/contracts/advisor_event.v1.json from a real stream (frontend mirror).
+- 2026-12-13: Advisor chat M11 lifecycle: `get_strategy` shows validation label, eligibility, approval gaps, change
+  lineage, backtest cost basis/provenance; `get_recommendations` re-checks `trade_eligibility` at read time (not eligible
+  → withheld). Requests to approve/promote/retire/roll back get a fixed refusal. New admin-only `request_research` tool
+  (only when the user's own message asks) via shared `agents_api.service.file_research` + `write_allowed` (the
+  /agents/research route uses the same code).
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.

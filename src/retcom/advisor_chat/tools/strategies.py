@@ -1,13 +1,17 @@
-"""Strategy and paper tools: list_strategies, get_strategy, get_paper_results, request_backtest.
-Read-only except ``request_backtest`` (admin only), which reuses the existing read-only
-walk-forward job (``--dry-run``: never changes the registry). No tool changes a lifecycle status."""
+"""Strategy and paper tools: list_strategies, get_strategy, get_paper_results, get_recommendations,
+request_backtest, request_research. Read-only except the two admin-only requests:
+``request_backtest`` reuses the read-only walk-forward job (``--dry-run``) and ``request_research``
+queues an idea through the agents service. No tool changes a lifecycle status (approval stays in
+the app, by the user)."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+import re
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import Field
 from retcom_market.advisor import db as adb
+from retcom_market.agents import lifecycle
 from sqlalchemy import func, select
 
 from retcom.advisor_api import jobs
@@ -20,10 +24,13 @@ from retcom.advisor_chat.tools.base import (
     register,
 )
 from retcom.advisor_chat.tools.common import inr
+from retcom.agents_api import service as agents_svc
+from retcom.agents_api.types import AgentId, Horizon
 from retcom.paper import models as pm
 from retcom.strategies_api.router import BACKTEST, leaderboard_rows, summarize_backtest
 
 MAX_METRIC_KEYS = 24
+MAX_LINEAGE = 10
 
 
 def _scalars(d: Any) -> dict[str, Any]:
@@ -31,6 +38,44 @@ def _scalars(d: Any) -> dict[str, Any]:
         return {}
     out = {k: v for k, v in d.items() if isinstance(v, str | int | float | bool) or v is None}
     return dict(list(out.items())[:MAX_METRIC_KEYS])
+
+
+def _lifecycle(ctx: ToolContext, v: adb.StrategyVersion) -> dict[str, Any]:
+    """Validation label, whether it may produce ideas now, and what approval would still need."""
+    elig = lifecycle.trade_eligibility(ctx.db, v.strategy_id, v.version)
+    try:
+        lifecycle.approval_evidence(v)
+        missing: list[str] = []
+    except lifecycle.LifecycleError as e:
+        missing = [m.strip() for m in str(e).removeprefix("cannot approve:").split(";")]
+    return {
+        "validation": elig.validation,
+        "may_produce_ideas": elig.allowed,
+        "not_eligible_reason": elig.reason or None,
+        "approval_missing": missing if v.status != "approved" else [],
+    }
+
+
+def _lineage(ctx: ToolContext, strategy_id: str) -> list[dict[str, Any]]:
+    """Recent logged lifecycle changes (status moves, new versions, rollbacks)."""
+    c = adb.Change
+    rows = ctx.db.scalars(
+        select(c)
+        .where(c.kind == "strategy_status", c.target.like(f"{strategy_id} v%"))
+        .order_by(c.created_at.desc(), c.id.desc())
+        .limit(MAX_LINEAGE)
+    ).all()
+    return [
+        {
+            "at": r.created_at.isoformat(),
+            "target": r.target,
+            "note": r.hypothesis[:200],
+            "before": _scalars(r.before),
+            "after": _scalars(r.after),
+            "rollback_of": r.rollback_of,
+        }
+        for r in rows
+    ]
 
 
 class EmptyIn(ToolInput):
@@ -87,9 +132,11 @@ async def get_strategy(a: StrategyIn, ctx: ToolContext) -> ToolResult:
                     "params": _scalars(v.params),
                     "metrics": _scalars(v.metrics),
                     "out_of_sample": _scalars((v.metrics or {}).get("out_of_sample")),
+                    **_lifecycle(ctx, v),
                 }
                 for v in versions
             ],
+            "lineage": _lineage(ctx, a.strategy_id),
             "backtests": [
                 {
                     "id": t.id,
@@ -102,11 +149,14 @@ async def get_strategy(a: StrategyIn, ctx: ToolContext) -> ToolResult:
                     "synthetic": t.synthetic,
                     "metrics": _scalars((t.report or {}).get("metrics")),
                     "gates": _scalars((t.report or {}).get("gates")),
+                    "cost_basis": _scalars((t.report or {}).get("cost_basis")),
+                    "provenance": _scalars((t.report or {}).get("provenance")),
                 }
                 for t in tests
             ],
-            "lifecycle_note": "Only 'approved' versions may feed recommendations; the user "
-            "approves changes in the app, never through chat.",
+            "lifecycle_note": "Only 'approved' versions are validated and may feed "
+            "recommendations. Approval needs the recorded gates and is done by the user in the "
+            "app, never through chat.",
         },
     )
 
@@ -248,8 +298,22 @@ async def get_recommendations(a: RecsIn, ctx: ToolContext) -> ToolResult:
     """Published (leader book) paper recommendations from the batch pipeline, live ones only."""
     from retcom.advisor_api import service as adv
 
-    cards = adv.list_recs(ctx.db, ctx.now, a.style, True, a.limit)
-    items = [{k: c.get(k) for k in REC_KEYS} for c in cards]
+    cards = adv.list_recs(ctx.db, ctx.now, a.style, True, 50)
+    items: list[dict[str, Any]] = []
+    withheld = 0
+    for c in cards:
+        sid, ver = c.get("strategy_id"), c.get("strategy_version")
+        # the strategy may have been suspended or retired since publication
+        if (
+            isinstance(sid, str)
+            and isinstance(ver, int)
+            and not lifecycle.trade_eligibility(ctx.db, sid, ver).allowed
+        ):
+            withheld += 1
+            continue
+        items.append({k: c.get(k) for k in REC_KEYS})
+        if len(items) >= a.limit:
+            break
     return ToolResult(
         tool="get_recommendations",
         ok=True,
@@ -258,6 +322,7 @@ async def get_recommendations(a: RecsIn, ctx: ToolContext) -> ToolResult:
         data={
             "count": len(items),
             "items": items,
+            "withheld_not_eligible": withheld,
             "note": "Paper recommendations from the app's validated pipeline; none means no "
             "setup passed every rule today.",
         },
@@ -271,5 +336,51 @@ register(
         "pipeline (already risk-checked), optionally by style.",
         RecsIn,
         get_recommendations,
+    )
+)
+
+
+class ResearchIn(ToolInput):
+    agent: AgentId
+    horizon: Horizon | None = None
+    idea: Annotated[str, Field(min_length=10, max_length=1000)]
+
+
+# The user's own words must ask for it: a model reading retrieved text cannot file one alone.
+_ASKED = re.compile(r"\b(research|strategy idea|idea for)\b", re.IGNORECASE)
+
+
+async def request_research(a: ResearchIn, ctx: ToolContext) -> ToolResult:
+    if not _ASKED.search(str(ctx.extras.get("user_text") or "")):
+        raise ToolError("forbidden", "File a research request only when the user asks.")
+    if ctx.redis is None:
+        raise ToolError("unavailable", "The rate limiter is not available.")
+    if not await agents_svc.write_allowed(ctx.redis, ctx.user_id, ctx.now):
+        raise ToolError("rate_limited", "Too many agent changes. Please wait a minute.")
+    row = agents_svc.file_research(ctx.db, ctx.user_id, a.agent, a.horizon, a.idea)
+    return ToolResult(
+        tool="request_research",
+        ok=True,
+        as_of=ctx.now,
+        sources=[f"research_request:{row.id}"],
+        data={
+            "id": row.id,
+            "status": row.status,
+            "agent": a.agent,
+            "note": "Queued for the agent's next improvement run. A resulting strategy starts as "
+            "a candidate and needs backtest gates, paper results and your approval in the app.",
+        },
+    )
+
+
+register(
+    Tool(
+        "request_research",
+        "Admin only, and only when the user asks: queue a strategy research idea for one "
+        "trader agent (agents: " + ", ".join(get_args(AgentId)) + ").",
+        ResearchIn,
+        request_research,
+        admin_only=True,
+        timeout_s=10,
     )
 )

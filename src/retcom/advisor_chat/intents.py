@@ -255,6 +255,8 @@ _P: dict[str, re.Pattern[str]] = {
     for k, v in {
         "execution": r"\b(place|execute|punch|book)\b.{0,20}\b(order|trade)s?\b|\bbuy\b.{0,12}\bfor me\b"
         r"|\bauto[- ]?trade\b|\bconnect (my )?broker\b",
+        "lifecycle_change": r"\b(approve|promote|retire|suspend|unsuspend|reactivate|activate|"
+        r"deactivate|roll ?back)\b.{0,30}\b(strateg(y|ies)|version|v\d+)\b",
         "off_topic": r"\b(weather|poem|joke|recipe|movie|song|cricket|football|homework|essay|"
         r"girlfriend|boyfriend|horoscope|lottery|betting)\b",
         "crypto": r"\b(bitcoin|crypto|ethereum|btc|eth|dogecoin|nft)\b",
@@ -262,7 +264,8 @@ _P: dict[str, re.Pattern[str]] = {
         r"long[- ]term investor|conservative|aggressive|beginner|don'?t (trade|do)|"
         r"do not (trade|do)|no f&o|avoid f&o|horizon is|capital is|prefer)\b"
         r"|\bremember (that )?i\b",
-        "backtest_run": r"\b(run|start|do|trigger)\b.{0,20}\bbacktests?\b",
+        "backtest_run": r"\b(run|start|do|trigger)\b.{0,20}\bbacktests?\b"
+        r"|\b(file|queue|submit|log|raise)\b.{0,25}\b(research|strategy idea)\b",
         "strategy": r"\b(backtest(ed|s)?|leaderboard|win[- ]?rate|expectancy|paper results?|"
         r"profit factor|drawdown of)\b",
         "strategy_word": r"\bstrateg(y|ies)\b",
@@ -370,7 +373,7 @@ def classify_rules(text: str, symbols: Sequence[str], has_history: bool) -> Inte
     stocks = [s for s in symbols if s not in INDEXES.values()]
     has_index = any(s in INDEXES.values() for s in symbols)
     m = {k: bool(p.search(t)) for k, p in _P.items()}
-    if m["execution"]:
+    if m["execution"] or m["lifecycle_change"]:
         return "out_of_scope"
     if (m["off_topic"] or m["crypto"]) and not stocks:
         return "out_of_scope"
@@ -467,6 +470,11 @@ def apply_guess(res: IntentResult, guess: IntentGuess, lookup: Lookup) -> Intent
         ambiguous=res.ambiguous,
         clarify=res.clarify,
     )
+
+
+def is_lifecycle_request(text: str) -> bool:
+    """Asks the chat to approve, promote, retire or roll back a strategy (always refused)."""
+    return bool(_P["lifecycle_change"].search(text))
 
 
 def is_execution_request(text: str) -> bool:

@@ -92,7 +92,13 @@ llm_tools = ["search_knowledge", "get_quote"]
 
 [intent.strategy_performance]
 steps = [{ tool = "list_strategies" }]
-llm_tools = ["get_strategy", "strategy_attribution", "get_paper_results", "search_knowledge"]
+llm_tools = [
+  "get_strategy",
+  "strategy_attribution",
+  "get_paper_results",
+  "search_knowledge",
+  "request_research",
+]
 
 [intent.risk_sizing]
 steps = [
@@ -103,7 +109,7 @@ llm_tools = ["calc_position_size", "calc_risk_reward", "search_knowledge"]
 
 [intent.backtest_request]
 steps = [{ tool = "list_strategies" }]
-llm_tools = ["request_backtest", "get_strategy"]
+llm_tools = ["request_backtest", "request_research", "get_strategy"]
 
 [intent.follow_up]
 steps = [{ tool = "get_quote", per_symbol = true }]

@@ -19,6 +19,32 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 IST = ZoneInfo("Asia/Kolkata")
+WRITES_PER_MINUTE = 10
+
+
+async def write_allowed(r: Any, user_id: int, now: datetime) -> bool:
+    """Per-user budget for agent writes (shared by the API and the advisor chat)."""
+    key = f"agents:w:{user_id}:{int(now.timestamp()) // 60}"
+    n = await r.incr(key)
+    if n == 1:
+        await r.expire(key, 120)
+    return int(n) <= WRITES_PER_MINUTE
+
+
+def file_research(
+    db: Session, user_id: int, agent: str, horizon: str | None, text: str
+) -> adb.ResearchRequest:
+    """Queue a strategy idea for the agent's next improvement run (open status; it then goes
+    through backtest, paper and user approval like any candidate). Audited and committed.
+    Never changes a strategy status. Used by the API and the advisor chat."""
+    from retcom.auth.service import audit
+
+    row = adb.ResearchRequest(agent=agent, horizon=horizon or "", text=text)
+    db.add(row)
+    db.flush()
+    audit(db, user_id, "research_request", {"id": row.id, "agent": agent})
+    db.commit()
+    return row
 
 
 def _today_start(now: datetime) -> datetime:
