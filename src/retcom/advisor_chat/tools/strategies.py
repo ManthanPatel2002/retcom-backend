@@ -4,7 +4,7 @@ walk-forward job (``--dry-run``: never changes the registry). No tool changes a 
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 from retcom_market.advisor import db as adb
@@ -213,5 +213,63 @@ register(
         request_backtest,
         admin_only=True,
         timeout_s=10,
+    )
+)
+
+
+class RecsIn(ToolInput):
+    style: Literal["intraday", "swing", "long_term", "options"] | None = None
+    limit: Annotated[int, Field(ge=1, le=10)] = 5
+
+
+REC_KEYS = (
+    "id",
+    "created_at",
+    "valid_until",
+    "live",
+    "status",
+    "style",
+    "strategy_id",
+    "strategy_version",
+    "validation",
+    "symbol",
+    "side",
+    "entry",
+    "stop_loss",
+    "targets",
+    "reward_risk",
+    "confidence_band",
+    "confidence_note",
+    "why",
+)
+
+
+async def get_recommendations(a: RecsIn, ctx: ToolContext) -> ToolResult:
+    """Published (leader book) paper recommendations from the batch pipeline, live ones only."""
+    from retcom.advisor_api import service as adv
+
+    cards = adv.list_recs(ctx.db, ctx.now, a.style, True, a.limit)
+    items = [{k: c.get(k) for k in REC_KEYS} for c in cards]
+    return ToolResult(
+        tool="get_recommendations",
+        ok=True,
+        as_of=ctx.now,
+        sources=[f"rec:{i['id']}" for i in items] or ["advisor.recommendations"],
+        data={
+            "count": len(items),
+            "items": items,
+            "note": "Paper recommendations from the app's validated pipeline; none means no "
+            "setup passed every rule today.",
+        },
+    )
+
+
+register(
+    Tool(
+        "get_recommendations",
+        "Live published paper recommendations from the app's "
+        "pipeline (already risk-checked), optionally by style.",
+        RecsIn,
+        get_recommendations,
     )
 )

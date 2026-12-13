@@ -46,6 +46,12 @@
 - 2026-12-13: Advisor chat M6: 6 workflow tools (`advisor_chat/tools/workflows.py`): plan_entry (validated by the
   M5 engine; levels withheld unless the verdict allows a plan), plan_options, compare_symbols, review_portfolio
   (own paper positions), screen_long_term, strategy_attribution. 7 tests.
+- 2026-12-13: Advisor chat M7 orchestrator (`advisor_chat/`): intents (16, rules first + low-effort model
+  fallback, symbols always from the DB), `defaults/routing.toml` (steps + model tool allow-list per intent,
+  budgets), planner (2 waves), executor (parallel, own DB session per step, real statuses), aggregate
+  (evidence E#, contradictions, verdict fixed before the model, cards from tool data), synthesis (checked
+  stream: guard/grounding/citations per sentence, one rewrite, fallback summary), orchestrator + safe_turn
+  (advisor-event.v1). New tool get_recommendations. 43 new tests (advisor_chat 70).
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.

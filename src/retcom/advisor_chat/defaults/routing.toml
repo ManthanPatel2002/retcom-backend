@@ -1,0 +1,121 @@
+# Advisor chat routing policy (AC-24). Per intent:
+#   steps      tools run in code before the model answers. per_symbol = once per detected symbol;
+#              args may use {text}; symbol/underlying/symbols/horizon are filled in when the tool
+#              takes them. from = take symbols from an earlier tool's list (top = how many); those
+#              steps run in a second wave.
+#   llm_tools  tools the model may call while answering (all read-only; anything else is refused).
+#   needs_symbol  ask the user for a company when none was found.
+# Not every agent runs on every question.
+
+[budgets]
+max_steps = 14
+max_parallel = 4
+max_llm_tool_calls = 6
+max_symbols = 4
+
+[intent.concept_explain]
+steps = [{ tool = "search_knowledge", args = { query = "{text}" } }]
+llm_tools = ["search_knowledge"]
+
+[intent.stock_analysis]
+needs_symbol = true
+steps = [
+  { tool = "get_quote", per_symbol = true },
+  { tool = "get_technicals", per_symbol = true },
+  { tool = "get_fundamentals", per_symbol = true },
+  { tool = "get_news", per_symbol = true },
+  { tool = "get_fundtech", per_symbol = true },
+]
+llm_tools = ["search_knowledge", "get_company_profile", "get_ohlcv", "get_option_chain", "plan_entry"]
+
+[intent.entry_plan]
+needs_symbol = true
+steps = [
+  { tool = "plan_entry", per_symbol = true },
+  { tool = "get_fundamentals", per_symbol = true },
+  { tool = "search_knowledge", args = { query = "entry stop loss targets position sizing" } },
+]
+llm_tools = ["search_knowledge", "get_technicals", "get_news", "calc_risk_reward", "calc_position_size"]
+
+[intent.compare]
+needs_symbol = true
+steps = [
+  { tool = "compare_symbols" },
+  { tool = "get_news", per_symbol = true },
+]
+llm_tools = ["search_knowledge", "get_technicals", "get_fundamentals"]
+
+[intent.long_term_screen]
+steps = [
+  { tool = "screen_long_term", args = { top_n = 10 } },
+  { tool = "get_technicals", from = "screen_long_term", top = 3, args = { horizon = "long_term" } },
+  { tool = "get_news", from = "screen_long_term", top = 3 },
+  { tool = "search_knowledge", args = { query = "multibagger screening checklist long-term investing" } },
+]
+llm_tools = ["search_knowledge", "get_fundamentals", "get_company_profile"]
+
+[intent.swing_ideas]
+steps = [
+  { tool = "get_recommendations", args = { limit = 5 } },
+  { tool = "get_regime" },
+  { tool = "list_strategies" },
+  { tool = "get_technicals", from = "get_recommendations", top = 3, args = { horizon = "swing" } },
+]
+llm_tools = ["search_knowledge", "get_strategy", "plan_entry"]
+
+[intent.options_strategy]
+steps = [
+  { tool = "get_option_chain", per_symbol = true },
+  { tool = "plan_options", per_symbol = true },
+  { tool = "search_knowledge", args = { query = "option strategy selection defined risk" } },
+]
+llm_tools = ["search_knowledge", "calc_option_payoff", "get_regime"]
+
+[intent.news_impact]
+steps = [
+  { tool = "get_news", per_symbol = true },
+  { tool = "get_quote", per_symbol = true },
+  { tool = "search_documents", args = { query = "{text}" } },
+]
+llm_tools = ["search_knowledge", "search_documents", "get_technicals"]
+
+[intent.market_overview]
+steps = [
+  { tool = "get_regime" },
+  { tool = "get_recommendations", args = { limit = 3 } },
+]
+llm_tools = ["search_knowledge", "list_strategies"]
+
+[intent.portfolio_review]
+steps = [{ tool = "review_portfolio" }, { tool = "get_paper_results" }]
+llm_tools = ["search_knowledge", "get_quote"]
+
+[intent.strategy_performance]
+steps = [{ tool = "list_strategies" }]
+llm_tools = ["get_strategy", "strategy_attribution", "get_paper_results", "search_knowledge"]
+
+[intent.risk_sizing]
+steps = [
+  { tool = "plan_entry", per_symbol = true },
+  { tool = "search_knowledge", args = { query = "position sizing risk per trade" } },
+]
+llm_tools = ["calc_position_size", "calc_risk_reward", "search_knowledge"]
+
+[intent.backtest_request]
+steps = [{ tool = "list_strategies" }]
+llm_tools = ["request_backtest", "get_strategy"]
+
+[intent.follow_up]
+steps = [{ tool = "get_quote", per_symbol = true }]
+llm_tools = [
+  "search_knowledge", "get_technicals", "get_fundamentals", "get_news", "get_fundtech",
+  "get_option_chain", "plan_entry", "calc_risk_reward", "calc_position_size", "get_company_profile",
+]
+
+[intent.preference_update]
+steps = []
+llm_tools = []
+
+[intent.out_of_scope]
+steps = []
+llm_tools = []

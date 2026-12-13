@@ -48,6 +48,7 @@ EXPECTED = {
     "review_portfolio",
     "screen_long_term",
     "strategy_attribution",
+    "get_recommendations",
 }
 
 

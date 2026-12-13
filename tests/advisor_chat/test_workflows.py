@@ -154,3 +154,9 @@ def test_strategy_attribution(db: Session) -> None:
     r = run("strategy_attribution", {"strategy_id": "tech_swing"}, ctx(db))
     assert r.ok and r.data["verdict"] == "inconclusive"
     assert r.data["notes"] == ["No closed paper trades yet."]
+
+
+def test_get_recommendations_empty_is_honest(db: Session) -> None:
+    r = run("get_recommendations", {"style": "swing", "limit": 3}, ctx(db))
+    assert r.ok and r.data["count"] == 0 and "none means no setup passed" in r.data["note"]
+    assert run("get_recommendations", {"limit": 50}, ctx(db)).error_code == "invalid_input"
