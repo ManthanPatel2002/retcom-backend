@@ -1,8 +1,8 @@
 from decimal import Decimal
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -26,6 +26,21 @@ class Settings(BaseSettings):
     # USD per million tokens for ask_model. [Changes often] check Anthropic pricing before changing.
     ask_usd_per_mtok_in: Decimal = Decimal(2)
     ask_usd_per_mtok_out: Decimal = Decimal(10)
+    # Advisor chat (orchestrated, tools). Same ANTHROPIC_API_KEY; its own model, limits and budget.
+    advisor_model: str = "claude-opus-5-5"
+    advisor_effort: Literal["low", "medium", "high"] = "medium"
+    advisor_intent_effort: Literal["low", "medium", "high"] = "low"
+    advisor_max_tokens: int = Field(default=16000, ge=1024, le=64000)
+    advisor_max_iterations: int = Field(default=8, ge=1, le=20)
+    advisor_turn_timeout_s: int = Field(default=90, ge=10, le=600)
+    advisor_per_minute: int = Field(default=6, ge=1)
+    advisor_daily_limit: int = Field(default=50, ge=1)
+    advisor_monthly_usd_cap: Decimal = Decimal(30)
+    # USD per million tokens for advisor_model. [Changes often] check Anthropic pricing before changing.
+    advisor_usd_per_mtok_in: Decimal = Decimal(4)
+    advisor_usd_per_mtok_out: Decimal = Decimal(20)
+    advisor_usd_per_mtok_cache_read: Decimal = Decimal("0.20")
+    advisor_usd_per_mtok_cache_write: Decimal = Decimal(5)
     # Web Push (VAPID P-256). Private key: base64url raw 32 bytes; public: base64url uncompressed point.
     # Unset = push shows "not configured". `python -m retcom.devenv` generates a pair.
     vapid_private_key: SecretStr | None = None
