@@ -161,11 +161,17 @@ async def plan_entry(a: AnalysisIn, ctx: ToolContext) -> ToolResult:
             preferences=ctx.extras.get("preferences") or Preferences(),
         )
     )
+    verdict = _verdict_out(v)
+    if plan.status != "plan" and verdict["verdict"] in ("ok", "conditional"):
+        # an entry plan was asked for and none could be built: never label that usable
+        verdict["verdict"] = "no_suitable_setup"
+        verdict["reasons"] = [*plan.reasons, *verdict["reasons"]]
+        verdict["failed_checks"].append("plan_built")
     out: dict[str, Any] = {
         "symbol": sym,
         "horizon": a.horizon,
         "status": plan.status,
-        "validation": _verdict_out(v),
+        "validation": verdict,
         "notes": plan.reasons,
         "atr": _s(plan.atr),
         "atr_pct": _s(plan.atr_pct),

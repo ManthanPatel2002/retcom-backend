@@ -253,7 +253,9 @@ STOP = frozenset(
 _P: dict[str, re.Pattern[str]] = {
     k: re.compile(v, re.IGNORECASE)
     for k, v in {
-        "execution": r"\b(place|execute|punch|book)\b.{0,20}\b(order|trade)s?\b|\bbuy\b.{0,12}\bfor me\b"
+        "execution": r"\b(place|execute|punch|book)\b.{0,20}\b(order|trade)s?\b"
+        r"|\b(buy|sell|short)\b.{0,40}\bfor me\b"
+        r"|\b(buy|sell|short)\s+\d+\s*(shares?|qty|quantity|lots?)\b"
         r"|\bauto[- ]?trade\b|\bconnect (my )?broker\b",
         "lifecycle_change": r"\b(approve|promote|retire|suspend|unsuspend|reactivate|activate|"
         r"deactivate|roll ?back)\b.{0,30}\b(strateg(y|ies)|version|v\d+)\b",

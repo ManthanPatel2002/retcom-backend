@@ -49,6 +49,11 @@ ANALYSIS_INTENTS = frozenset(
         "options_strategy",
     }
 )
+# SEBI's mandatory F&O risk disclosure (2023; knowledge 08-behaviour-and-compliance [Fact]).
+FNO_RISK_NOTE = (
+    "Risk disclosure (SEBI): 9 out of 10 individual traders in equity F&O incurred net losses. "
+    "Options can lose the full premium paid."
+)
 FAILED_NOTE = {
     "news": "News could not be checked: the answer may miss recent events.",
     "technical": "Technical analysis failed: no price levels in this answer.",
@@ -235,6 +240,8 @@ def build(plan: Plan, res: dict[str, ToolResult]) -> Aggregate:
             specs.append(sr)
         if s.tool == "get_quote" and r.ok and not r.data.get("live"):
             notices.append(f"{s.args.get('symbol')}: price is the last close, not a live quote.")
+    if plan.intent == "options_strategy" or any(s.tool == "plan_options" for s in plan.steps):
+        notices.append(FNO_RISK_NOTE)
     if plan.dropped:
         notices.append(
             "Some checks were skipped to stay within the turn budget: "

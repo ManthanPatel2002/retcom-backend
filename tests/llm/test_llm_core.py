@@ -148,5 +148,6 @@ def test_fake_structured_validates() -> None:
         p.structured(system="", prompt="p", output=Out, effort="low", max_tokens=10)
     )
     assert out.intent == "x"
-    with pytest.raises(ValueError):
+    with pytest.raises(LLMError) as e:  # same mapping as the real provider
         asyncio.run(p.structured(system="", prompt="p", output=Out, effort="low", max_tokens=10))
+    assert e.value.code == "invalid_output"

@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from retcom.llm.provider import LLMError, capabilities_of
 from retcom.llm.types import (
@@ -125,4 +125,8 @@ class FakeProvider:
         if isinstance(item, LLMError):
             raise item
         data = item.model_dump() if isinstance(item, BaseModel) else item
-        return output.model_validate(data), Usage(input_tokens=50, output_tokens=10)
+        try:
+            parsed = output.model_validate(data)
+        except ValidationError as e:  # same mapping as the real provider
+            raise LLMError("invalid_output", type(e).__name__) from e
+        return parsed, Usage(input_tokens=50, output_tokens=10)

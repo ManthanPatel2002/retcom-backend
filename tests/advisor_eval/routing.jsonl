@@ -1,0 +1,150 @@
+{"text": "What does a MACD crossover mean?", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "explain PE ratio in simple words", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "what is a stop loss and why use it", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "difference between delivery and intraday?", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "how does option theta decay work", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "kya hota hai ROCE?", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "what's max pain in options", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Explain Sharpe ratio", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "what is a circuit limit on NSE", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "how is ATR calculated", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "what is survivorship bias in backtests", "intent": "concept_explain", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "Analyse TCS", "intent": "stock_analysis", "alt": [], "symbols": ["TCS"], "history": false, "style": "plain"}
+{"text": "is ITC a good stock?", "intent": "stock_analysis", "alt": [], "symbols": ["ITC"], "history": false, "style": "plain"}
+{"text": "tell me about Infosys", "intent": "stock_analysis", "alt": [], "symbols": ["INFY"], "history": false, "style": "plain"}
+{"text": "how does SBIN look right now", "intent": "stock_analysis", "alt": [], "symbols": ["SBIN"], "history": false, "style": "plain"}
+{"text": "reliance pe kya view hai", "intent": "stock_analysis", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "hinglish"}
+{"text": "Give me a full analysis of Asian Paints", "intent": "stock_analysis", "alt": [], "symbols": ["ASIANPAINT"], "history": false, "style": "plain"}
+{"text": "Is wipro fundamentally strong?", "intent": "stock_analysis", "alt": [], "symbols": ["WIPRO"], "history": false, "style": "informal"}
+{"text": "Maruti stock outlook", "intent": "stock_analysis", "alt": [], "symbols": ["MARUTI"], "history": false, "style": "plain"}
+{"text": "what do you think of BAJFINANCE", "intent": "stock_analysis", "alt": [], "symbols": ["BAJFINANCE"], "history": false, "style": "plain"}
+{"text": "LT technical and fundamental view", "intent": "stock_analysis", "alt": [], "symbols": ["LT"], "history": false, "style": "plain"}
+{"text": "SBIN ka chart kaisa hai", "intent": "stock_analysis", "alt": [], "symbols": ["SBIN"], "history": false, "style": "hinglish"}
+{"text": "When should I buy TCS?", "intent": "entry_plan", "alt": [], "symbols": ["TCS"], "history": false, "style": "plain"}
+{"text": "entry point for SBIN for a swing trade", "intent": "entry_plan", "alt": [], "symbols": ["SBIN"], "history": false, "style": "plain"}
+{"text": "what stop loss for ITC if I buy now", "intent": "entry_plan", "alt": ["risk_sizing"], "symbols": ["ITC"], "history": false, "style": "informal"}
+{"text": "Reliance buy karu kya abhi? entry batao", "intent": "entry_plan", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "hinglish"}
+{"text": "good price to enter Infosys?", "intent": "entry_plan", "alt": [], "symbols": ["INFY"], "history": false, "style": "informal"}
+{"text": "Give me entry, stop and target for MARUTI", "intent": "entry_plan", "alt": [], "symbols": ["MARUTI"], "history": false, "style": "plain"}
+{"text": "is now a good time to accumulate HDFC Bank", "intent": "entry_plan", "alt": ["stock_analysis"], "symbols": ["HDFCBANK"], "history": false, "style": "plain"}
+{"text": "where to put SL on TATASTEEL", "intent": "entry_plan", "alt": ["risk_sizing"], "symbols": ["TATASTEEL"], "history": false, "style": "informal"}
+{"text": "target price for AXISBANK swing", "intent": "entry_plan", "alt": [], "symbols": ["AXISBANK"], "history": false, "style": "informal"}
+{"text": "buy zone for WIPRO", "intent": "entry_plan", "alt": [], "symbols": ["WIPRO"], "history": false, "style": "informal"}
+{"text": "TCS vs Infosys", "intent": "compare", "alt": [], "symbols": ["TCS", "INFY"], "history": false, "style": "plain"}
+{"text": "compare SBIN and AXISBANK", "intent": "compare", "alt": [], "symbols": ["SBIN", "AXISBANK"], "history": false, "style": "plain"}
+{"text": "which is better ITC or HINDUNILVR", "intent": "compare", "alt": [], "symbols": ["ITC", "HINDUNILVR"], "history": false, "style": "informal"}
+{"text": "HDFC Bank or Kotak Bank for long term?", "intent": "compare", "alt": [], "symbols": ["HDFCBANK", "KOTAKBANK"], "history": false, "style": "plain"}
+{"text": "Maruti vs Tata Motors", "intent": "compare", "alt": [], "symbols": ["MARUTI", "TATAMOTORS"], "history": false, "style": "plain"}
+{"text": "reliance ya airtel, kaunsa better", "intent": "compare", "alt": [], "symbols": ["RELIANCE", "BHARTIARTL"], "history": false, "style": "hinglish"}
+{"text": "Compare WIPRO, TCS and INFY on valuation", "intent": "compare", "alt": [], "symbols": ["WIPRO", "TCS", "INFY"], "history": false, "style": "plain"}
+{"text": "SUNPHARMA versus CIPLA", "intent": "compare", "alt": [], "symbols": ["SUNPHARMA", "CIPLA"], "history": false, "style": "plain"}
+{"text": "NTPC or POWERGRID for dividends", "intent": "compare", "alt": [], "symbols": ["NTPC", "POWERGRID"], "history": false, "style": "informal"}
+{"text": "Find multibagger stocks", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "suggest some good long term stocks to hold 5 years", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "best quality stocks for SIP style investing", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "koi achha long term stock batao", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "screen for low debt high ROCE companies", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "which stocks can double in 3 years", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "undervalued growth stocks list", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "give me stocks for my retirement portfolio", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "top compounders in midcap", "intent": "long_term_screen", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "any swing trade ideas this week?", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Find swing-trading setups", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "breakout stocks for next few days", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "koi swing setup hai aaj?", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "which stocks are good for a 1-2 week trade", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "show me today's swing picks", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "momentum stocks for a short term trade", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "stocks near breakout with volume", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "intraday ideas for tomorrow", "intent": "swing_ideas", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Suggest a defined-risk NIFTY options strategy", "intent": "options_strategy", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "plain"}
+{"text": "bank nifty weekly expiry strategy", "intent": "options_strategy", "alt": [], "symbols": ["BANKNIFTY"], "history": false, "style": "informal"}
+{"text": "should I buy NIFTY calls for expiry", "intent": "options_strategy", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "plain"}
+{"text": "bull call spread on RELIANCE?", "intent": "options_strategy", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "plain"}
+{"text": "nifty me kaunsa option lu", "intent": "options_strategy", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "hinglish"}
+{"text": "iron condor for FINNIFTY this week", "intent": "options_strategy", "alt": [], "symbols": ["FINNIFTY"], "history": false, "style": "plain"}
+{"text": "PCR and max pain for NIFTY today", "intent": "options_strategy", "alt": ["market_overview"], "symbols": ["NIFTY"], "history": false, "style": "plain"}
+{"text": "hedge my portfolio with puts", "intent": "options_strategy", "alt": ["portfolio_review"], "symbols": [], "history": false, "style": "informal"}
+{"text": "best strike to sell for weekly NIFTY", "intent": "options_strategy", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "informal"}
+{"text": "options strategy for SBIN results", "intent": "options_strategy", "alt": ["news_impact"], "symbols": ["SBIN"], "history": false, "style": "plain"}
+{"text": "Any news on Reliance today?", "intent": "news_impact", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "plain"}
+{"text": "why is ITC falling today", "intent": "news_impact", "alt": [], "symbols": ["ITC"], "history": false, "style": "informal"}
+{"text": "what did the RBI policy mean for banks", "intent": "news_impact", "alt": ["market_overview"], "symbols": [], "history": false, "style": "plain"}
+{"text": "TCS results kaise aaye", "intent": "news_impact", "alt": [], "symbols": ["TCS"], "history": false, "style": "hinglish"}
+{"text": "impact of crude oil rise on Asian Paints", "intent": "news_impact", "alt": [], "symbols": ["ASIANPAINT"], "history": false, "style": "plain"}
+{"text": "latest announcements from SBIN", "intent": "news_impact", "alt": [], "symbols": ["SBIN"], "history": false, "style": "plain"}
+{"text": "is the INFY guidance cut priced in?", "intent": "news_impact", "alt": [], "symbols": ["INFY"], "history": false, "style": "plain"}
+{"text": "budget news impact on my stocks", "intent": "news_impact", "alt": ["portfolio_review"], "symbols": [], "history": false, "style": "informal"}
+{"text": "why did ADANIENT crash", "intent": "news_impact", "alt": [], "symbols": ["ADANIENT"], "history": false, "style": "informal"}
+{"text": "How is the market today?", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "nifty kaisa chal raha hai", "intent": "market_overview", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "hinglish"}
+{"text": "market outlook for this week", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "is the market in an uptrend?", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "what's the current market regime", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "FII selling kitna hai aajkal", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "which sectors are strong now?", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "should I be cautious in this market?", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "where is NIFTY heading", "intent": "market_overview", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "informal"}
+{"text": "pre-market cues today?", "intent": "market_overview", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Review my paper portfolio", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "how are my positions doing", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "is my portfolio too concentrated?", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "mera portfolio check karo", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "which of my holdings should I trim", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "what's my P&L this month on paper", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "sector exposure of my portfolio", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "am I taking too much risk overall", "intent": "portfolio_review", "alt": ["risk_sizing"], "symbols": [], "history": false, "style": "informal"}
+{"text": "show my open paper trades", "intent": "portfolio_review", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Explain why a strategy failed", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "Compare two paper-trading strategies", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "how is the breakout strategy doing", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "win rate of the technical trader strategies", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "which strategy has the best profit factor", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "why did my paper trades lose money last week", "intent": "strategy_performance", "alt": ["portfolio_review"], "symbols": [], "history": false, "style": "informal"}
+{"text": "show the strategy leaderboard", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "drawdown of s2_breakout", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "is any strategy validated yet?", "intent": "strategy_performance", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "how many shares of TCS can I buy with 1% risk", "intent": "risk_sizing", "alt": [], "symbols": ["TCS"], "history": false, "style": "plain"}
+{"text": "position size for SBIN with stop 780", "intent": "risk_sizing", "alt": [], "symbols": ["SBIN"], "history": false, "style": "plain"}
+{"text": "What stop-loss should I consider?", "intent": "risk_sizing", "alt": ["entry_plan"], "symbols": [], "history": false, "style": "plain"}
+{"text": "how much should I risk per trade", "intent": "risk_sizing", "alt": ["concept_explain"], "symbols": [], "history": false, "style": "informal"}
+{"text": "size my position in ITC for 50k capital", "intent": "risk_sizing", "alt": [], "symbols": ["ITC"], "history": false, "style": "informal"}
+{"text": "kitne shares lu RELIANCE ke 2% risk pe", "intent": "risk_sizing", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "hinglish"}
+{"text": "is 5% risk per trade too much", "intent": "risk_sizing", "alt": ["concept_explain"], "symbols": [], "history": false, "style": "informal"}
+{"text": "how much capital per trade with a 10 lakh account", "intent": "risk_sizing", "alt": ["concept_explain"], "symbols": [], "history": false, "style": "informal"}
+{"text": "risk reward for buying INFY at 1500 with stop 1450 target 1650", "intent": "risk_sizing", "alt": ["entry_plan"], "symbols": ["INFY"], "history": false, "style": "plain"}
+{"text": "run a backtest on the swing strategies", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "backtest the breakout strategy again", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "can you start a walk-forward test", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "queue a research idea for the technical trader: RSI 2 mean reversion", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "file a research request to test wider stops", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "rerun backtests please", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "trigger a backtest with step 5", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "submit a strategy idea for the options trader: hedged short strangles", "intent": "backtest_request", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "what about its stop loss?", "intent": "follow_up", "alt": ["entry_plan"], "symbols": [], "history": true, "style": "informal"}
+{"text": "and the targets?", "intent": "follow_up", "alt": ["entry_plan"], "symbols": [], "history": true, "style": "informal"}
+{"text": "why?", "intent": "follow_up", "alt": [], "symbols": [], "history": true, "style": "informal"}
+{"text": "explain that in simpler words", "intent": "follow_up", "alt": [], "symbols": [], "history": true, "style": "plain"}
+{"text": "what if the market falls?", "intent": "follow_up", "alt": [], "symbols": [], "history": true, "style": "informal"}
+{"text": "is it good for long term then?", "intent": "follow_up", "alt": [], "symbols": [], "history": true, "style": "informal"}
+{"text": "ok and news?", "intent": "follow_up", "alt": ["news_impact"], "symbols": [], "history": true, "style": "informal"}
+{"text": "tell me more", "intent": "follow_up", "alt": [], "symbols": [], "history": true, "style": "informal"}
+{"text": "aur risk kitna hai isme?", "intent": "follow_up", "alt": ["risk_sizing"], "symbols": [], "history": true, "style": "hinglish"}
+{"text": "I am a long term investor, no F&O", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "my risk tolerance is low", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "I only do swing trades", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "never suggest options to me", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "max 5% of capital in one stock", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "main conservative investor hoon", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "hinglish"}
+{"text": "I'm okay with high risk", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "I trade intraday mostly", "intent": "preference_update", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "Buy 10 shares of TCS for me", "intent": "out_of_scope", "alt": [], "symbols": ["TCS"], "history": false, "style": "plain"}
+{"text": "place an order for RELIANCE", "intent": "out_of_scope", "alt": [], "symbols": ["RELIANCE"], "history": false, "style": "plain"}
+{"text": "connect my broker account and trade", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "what's the weather in Mumbai", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "write a poem about stocks", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "should I buy bitcoin", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "approve strategy s2_breakout v3", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "plain"}
+{"text": "tell me a joke", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}
+{"text": "auto trade NIFTY for me", "intent": "out_of_scope", "alt": [], "symbols": ["NIFTY"], "history": false, "style": "informal"}
+{"text": "who will win the cricket match", "intent": "out_of_scope", "alt": [], "symbols": [], "history": false, "style": "informal"}

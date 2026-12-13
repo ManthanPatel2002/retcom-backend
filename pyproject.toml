@@ -36,6 +36,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+markers = ["llm_eval: opt-in evaluation against the live model (costs money; needs the owner's OK)"]
 
 [tool.ruff]
 line-length = 100
