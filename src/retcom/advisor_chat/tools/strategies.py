@@ -1,0 +1,217 @@
+"""Strategy and paper tools: list_strategies, get_strategy, get_paper_results, request_backtest.
+Read-only except ``request_backtest`` (admin only), which reuses the existing read-only
+walk-forward job (``--dry-run``: never changes the registry). No tool changes a lifecycle status."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from pydantic import Field
+from retcom_market.advisor import db as adb
+from sqlalchemy import func, select
+
+from retcom.advisor_api import jobs
+from retcom.advisor_chat.tools.base import (
+    Tool,
+    ToolContext,
+    ToolError,
+    ToolInput,
+    ToolResult,
+    register,
+)
+from retcom.advisor_chat.tools.common import inr
+from retcom.paper import models as pm
+from retcom.strategies_api.router import BACKTEST, leaderboard_rows, summarize_backtest
+
+MAX_METRIC_KEYS = 24
+
+
+def _scalars(d: Any) -> dict[str, Any]:
+    if not isinstance(d, dict):
+        return {}
+    out = {k: v for k, v in d.items() if isinstance(v, str | int | float | bool) or v is None}
+    return dict(list(out.items())[:MAX_METRIC_KEYS])
+
+
+class EmptyIn(ToolInput):
+    pass
+
+
+async def list_strategies(a: EmptyIn, ctx: ToolContext) -> ToolResult:
+    rows = leaderboard_rows(ctx.db)
+    passing = sum(1 for r in rows if r["passed_backtest_gates"])
+    return ToolResult(
+        tool="list_strategies",
+        ok=True,
+        as_of=ctx.now,
+        sources=["advisor.strategy_versions", "advisor.paper_trades"],
+        data={
+            "strategies": rows[:40],
+            "count": len(rows),
+            "passed_backtest_gates": passing,
+            "note": "Backtest numbers are out-of-sample walk-forward results, not forecasts.",
+        },
+    )
+
+
+class StrategyIn(ToolInput):
+    strategy_id: Annotated[str, Field(pattern=r"^[a-z0-9_]{2,40}$")]
+
+
+async def get_strategy(a: StrategyIn, ctx: ToolContext) -> ToolResult:
+    sv, bt = adb.StrategyVersion, adb.StrategyBacktest
+    versions = ctx.db.scalars(
+        select(sv).where(sv.strategy_id == a.strategy_id).order_by(sv.version.desc()).limit(5)
+    ).all()
+    if not versions:
+        raise ToolError("not_found", f"No strategy {a.strategy_id} in the registry.")
+    tests = ctx.db.scalars(
+        select(bt).where(bt.strategy_id == a.strategy_id).order_by(bt.created_at.desc()).limit(6)
+    ).all()
+    return ToolResult(
+        tool="get_strategy",
+        ok=True,
+        as_of=ctx.now,
+        sources=[f"strategy:{a.strategy_id}:v{versions[0].version}"]
+        + [f"backtest:{t.id}" for t in tests],
+        data={
+            "strategy_id": a.strategy_id,
+            "versions": [
+                {
+                    "version": v.version,
+                    "status": v.status,
+                    "agent": v.agent,
+                    "horizon": v.horizon,
+                    "created_at": v.created_at.isoformat(),
+                    "status_note": v.status_note,
+                    "params": _scalars(v.params),
+                    "metrics": _scalars(v.metrics),
+                    "out_of_sample": _scalars((v.metrics or {}).get("out_of_sample")),
+                }
+                for v in versions
+            ],
+            "backtests": [
+                {
+                    "id": t.id,
+                    "kind": t.kind,
+                    "split": t.split,
+                    "version": t.strategy_version,
+                    "start": t.start_day.isoformat(),
+                    "end": t.end_day.isoformat(),
+                    "trades": t.trades,
+                    "synthetic": t.synthetic,
+                    "metrics": _scalars((t.report or {}).get("metrics")),
+                    "gates": _scalars((t.report or {}).get("gates")),
+                }
+                for t in tests
+            ],
+            "lifecycle_note": "Only 'approved' versions may feed recommendations; the user "
+            "approves changes in the app, never through chat.",
+        },
+    )
+
+
+async def get_paper_results(a: EmptyIn, ctx: ToolContext) -> ToolResult:
+    """The signed-in user's own paper accounts only (ownership from the server context)."""
+    acc, pos = pm.Account, pm.Position
+    accounts = ctx.db.scalars(
+        select(acc).where(acc.owner_user_id == ctx.user_id, acc.active).limit(20)
+    ).all()
+    if not accounts:
+        raise ToolError("no_data", "You have no paper accounts yet.")
+    out = []
+    for ac in accounts:
+        realized, charges, open_n = ctx.db.execute(
+            select(
+                func.coalesce(func.sum(pos.realized), 0),
+                func.coalesce(func.sum(pos.charges), 0),
+                func.count().filter(pos.qty != 0),
+            ).where(pos.account_id == ac.id)
+        ).one()
+        out.append(
+            {
+                "account": ac.name,
+                "kind": ac.kind,
+                "capital_inr": inr(ac.capital),
+                "realized_pnl_inr": inr(realized),
+                "charges_inr": inr(charges),
+                "open_positions": int(open_n),
+            }
+        )
+    return ToolResult(
+        tool="get_paper_results",
+        ok=True,
+        as_of=ctx.now,
+        sources=["paper.accounts", "paper.positions"],
+        data={"accounts": out, "note": "Paper trading results; not real money."},
+    )
+
+
+class BacktestIn(ToolInput):
+    step: Annotated[int, Field(ge=1, le=10)] = 5
+
+
+async def request_backtest(a: BacktestIn, ctx: ToolContext) -> ToolResult:
+    if ctx.redis is None:
+        raise ToolError("unavailable", "The job queue is not available.")
+    out = await jobs.start(
+        ctx.redis,
+        BACKTEST,
+        ctx.user_id,
+        ["backtest", "--step", str(a.step), "--dry-run"],
+        summarize_backtest,
+        {"step": a.step},
+    )
+    if not out["started"]:
+        raise ToolError(
+            "rate_limited", f"A backtest ran recently; retry in {out['retry_after_s']} s."
+        )
+    return ToolResult(
+        tool="request_backtest",
+        ok=True,
+        as_of=ctx.now,
+        sources=["job:backtest"],
+        data={
+            "started": True,
+            "note": "Read-only walk-forward run; results "
+            "appear on the Strategies page. It never changes a strategy.",
+        },
+    )
+
+
+register(
+    Tool(
+        "list_strategies",
+        "Strategy leaderboard: latest version per strategy, status, "
+        "out-of-sample backtest metrics, paper results, gate status.",
+        EmptyIn,
+        list_strategies,
+    )
+)
+register(
+    Tool(
+        "get_strategy",
+        "One strategy: versions, statuses, parameters, backtest and walk-"
+        "forward reports with gates.",
+        StrategyIn,
+        get_strategy,
+    )
+)
+register(
+    Tool(
+        "get_paper_results",
+        "The user's own paper accounts: capital, realized P&L, charges, open positions.",
+        EmptyIn,
+        get_paper_results,
+    )
+)
+register(
+    Tool(
+        "request_backtest",
+        "Admin only: start the read-only walk-forward swing backtest.",
+        BacktestIn,
+        request_backtest,
+        admin_only=True,
+        timeout_s=10,
+    )
+)

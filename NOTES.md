@@ -38,6 +38,11 @@
   broken views; golden fixture tests/contracts/paper_funds.v1.json mirrored to the frontend); requirements.lock records
   the tested environment (Docker/CI unchanged, T-04). 220 pass (also with no .env and no API keys), ruff/format/mypy
   clean, pip-audit clean.
+- 2026-12-13: Advisor chat M4: `retcom/advisor_chat/tools/` — 19 typed tools (lookup, quote with "last close,
+  not live" label, OHLCV summary, regime, 5 specialist-backed analyses, 3 calculators, knowledge + document
+  search, strategies, user-scoped paper results, admin-only read-only backtest). Strict schemas, identity from
+  the server context, pydantic re-validation, per-tool timeout, safe error codes; static guard test that tools
+  never write, trade, run SQL text or execute code. 20 tests on the throwaway test DB.
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
