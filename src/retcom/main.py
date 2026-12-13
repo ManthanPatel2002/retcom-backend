@@ -8,6 +8,7 @@ from sqlalchemy.exc import ProgrammingError
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from retcom.advisor_api.router import router as advisor_router
+from retcom.advisor_chat.router import router as advisor_chat_router
 from retcom.agents_api.router import router as agents_router
 from retcom.api import health, instruments, quotes
 from retcom.ask.router import router as ask_router
@@ -20,6 +21,7 @@ from retcom.news_api.router import router as news_router
 from retcom.paper_hub.router import router as paper_hub_router
 from retcom.prefs.push import router as push_router
 from retcom.prefs.router import router as prefs_router
+from retcom.request_id import RequestIdMiddleware
 from retcom.strategies_api.router import router as strategies_router
 from retcom.system.router import router as system_router
 from retcom.trading import market, ws
@@ -64,8 +66,10 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,  # explicit allowlist, never "*"
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-CSRF-Token"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
     )
+    app.add_middleware(RequestIdMiddleware)  # outermost: every response gets X-Request-ID
 
     @app.exception_handler(Exception)
     async def generic_error(request: Request, exc: Exception) -> JSONResponse:
@@ -97,6 +101,7 @@ def create_app() -> FastAPI:
     v1.include_router(market_ui_router)
     v1.include_router(ask_router)
     v1.include_router(advisor_router)
+    v1.include_router(advisor_chat_router)
     v1.include_router(strategies_router)
     v1.include_router(agents_router)
     v1.include_router(news_router)

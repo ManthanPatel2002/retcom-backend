@@ -1,5 +1,6 @@
 from decimal import Decimal
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -41,6 +42,11 @@ class Settings(BaseSettings):
     advisor_usd_per_mtok_out: Decimal = Decimal(20)
     advisor_usd_per_mtok_cache_read: Decimal = Decimal("0.20")
     advisor_usd_per_mtok_cache_write: Decimal = Decimal(5)
+    # stock-market data dir holding fundamentals_hist.json (e.g. ~/Documents/Retcom/stock-market/data).
+    # Unset = fundamentals and the long-term screen report "not available".
+    advisor_md_data_dir: Path | None = None
+    # Knowledge search through Qdrant (QDRANT_URL / QDRANT_API_KEY are read by retcom_market.rag).
+    advisor_rag_enabled: bool = True
     # Web Push (VAPID P-256). Private key: base64url raw 32 bytes; public: base64url uncompressed point.
     # Unset = push shows "not configured". `python -m retcom.devenv` generates a pair.
     vapid_private_key: SecretStr | None = None

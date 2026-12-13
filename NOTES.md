@@ -57,6 +57,11 @@
   `memory.py` (owner-scoped reads/writes, history with strict alternation, save_turn + analysis audit trail,
   stated-only preference parser, feedback, per-minute/day/monthly-USD limits). Preferences reach plan_entry
   validation (pref_* checks) and plan_options (F&O). Test 0011's own DDL == models. 13 new tests.
+- 2026-12-13: Advisor chat M9 API (`advisor_chat/router.py`, under /api/v1/advisor): POST /chat (SSE advisor-event.v1,
+  saves the turn before `done`, also on client disconnect), /chat/quota, /agents, conversations list/get/delete/delete-all,
+  /analysis/{id}, /feedback, /preferences GET/DELETE. Owner-scoped (404), CSRF on writes, strict bodies, limits (429).
+  `request_id.py`: pure-ASGI X-Request-ID middleware (safe client ids kept). New settings ADVISOR_MD_DATA_DIR,
+  ADVISOR_RAG_ENABLED. Golden fixture tests/contracts/advisor_event.v1.json from a real stream (frontend mirror).
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
