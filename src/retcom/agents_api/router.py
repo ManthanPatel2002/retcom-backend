@@ -25,7 +25,6 @@ from retcom.trading.bridge import RedisDep
 router = APIRouter(tags=["agents"])
 RunId = Annotated[str, Query(pattern=r"^[0-9a-f-]{36}$")]
 StrategyId = Annotated[str, Path(pattern=r"^[a-z0-9_]{2,40}$")]
-WRITES_PER_MINUTE = 10
 
 
 class _Strict(BaseModel):
@@ -59,11 +58,7 @@ def _admin(user: Any) -> None:
 
 
 async def _limit(r: Any, user_id: int, now: datetime) -> None:
-    key = f"agents:w:{user_id}:{int(now.timestamp()) // 60}"
-    n = await r.incr(key)
-    if n == 1:
-        await r.expire(key, 120)
-    if n > WRITES_PER_MINUTE:
+    if not await svc.write_allowed(r, user_id, now):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many changes. Please wait.")
 
 
@@ -151,11 +146,7 @@ async def research(
     full backtest → paper → approval loop like any other candidate)."""
     _admin(user)
     await _limit(r, user.id, _now())
-    row = adb.ResearchRequest(agent=body.agent, horizon=body.horizon or "", text=body.text)
-    db.add(row)
-    db.flush()
-    audit(db, user.id, "research_request", {"id": row.id, "agent": body.agent})
-    db.commit()
+    row = svc.file_research(db, user.id, body.agent, body.horizon, body.text)
     return {"id": row.id, "status": row.status}
 
 

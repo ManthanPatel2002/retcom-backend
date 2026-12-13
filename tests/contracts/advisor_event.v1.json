@@ -1,0 +1,198 @@
+{
+  "events": {
+    "agent_status": {
+      "agent": "fundamental",
+      "duration_ms": null,
+      "status": "running",
+      "step_id": "s2",
+      "type": "agent_status"
+    },
+    "cards": {
+      "cards": [
+        {
+          "data": {
+            "atr_pct": "1.99",
+            "catalysts": [],
+            "confirmation": [
+              "Enter only inside 175.00–176.75; skip if the price opens above 176.75.",
+              "Prefer a daily close above the 20-day EMA before adding."
+            ],
+            "downside": [
+              "Stop hit: about -1R = 7.30 per share before costs.",
+              "A gap below the stop fills worse than the stop (loss larger than 1R).",
+              "Daily ATR is 1.99% of price: normal noise of that size."
+            ],
+            "entry_zone": [
+              "175.00",
+              "176.75"
+            ],
+            "evidence": [
+              "E1"
+            ],
+            "horizon": "swing",
+            "invalidation": "Daily close below 168.60.",
+            "quote_live": false,
+            "r_multiples": [
+              "2.00",
+              "3.00"
+            ],
+            "reward_risk": "2.00",
+            "risk_per_share": "7.30",
+            "size": {
+              "position_value_inr": "55584.40",
+              "quantity": 316,
+              "risk_inr": "2498.88"
+            },
+            "stop": "168.60",
+            "stop_method": "structure (below the confirmed swing low)",
+            "symbol": "BIGCO",
+            "target_r": [
+              "2",
+              "3"
+            ],
+            "targets": [
+              "190.50",
+              "197.80"
+            ],
+            "verdict": "conditional"
+          },
+          "kind": "trade_plan",
+          "title": "BIGCO · swing plan"
+        },
+        {
+          "data": {
+            "fundamental": {
+              "facts": [],
+              "view": null
+            },
+            "symbol": "BIGCO"
+          },
+          "kind": "metrics",
+          "title": "BIGCO"
+        }
+      ],
+      "type": "cards"
+    },
+    "citations": {
+      "items": [
+        {
+          "as_of": "2026-12-11T12:00:00+00:00",
+          "id": "E1",
+          "kind": "bars1d",
+          "label": "Daily price bars (plan_entry)",
+          "ref": "bars1d:BIGCO:2026-12-11",
+          "stale": true,
+          "url": null
+        }
+      ],
+      "type": "citations"
+    },
+    "delta": {
+      "text": "The entry plan for BIGCO is conditional [E1]. ",
+      "type": "delta"
+    },
+    "done": {
+      "analysis_id": "<analysis_id>",
+      "degraded": false,
+      "final_text": "The entry plan for BIGCO is conditional [E1]. Research only, not personalised investment advice.",
+      "message_id": "<message_id>",
+      "notices": [],
+      "type": "done",
+      "usage": {
+        "cache_read_tokens": 0,
+        "cost_usd": "0.000000",
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    },
+    "error": {
+      "code": "internal_error",
+      "message": "Something went wrong. Please try again.",
+      "type": "error"
+    },
+    "meta": {
+      "conversation_id": "<conversation_id>",
+      "horizon": "swing",
+      "intent": "entry_plan",
+      "request_id": "<request_id>",
+      "schema_version": "advisor-event.v1",
+      "symbols": [
+        "BIGCO"
+      ],
+      "type": "meta"
+    },
+    "plan": {
+      "steps": [
+        {
+          "id": "s1",
+          "kind": "workflow",
+          "label": "plan entry · BIGCO"
+        },
+        {
+          "id": "s2",
+          "kind": "specialist",
+          "label": "fundamental · BIGCO"
+        },
+        {
+          "id": "s3",
+          "kind": "knowledge",
+          "label": "search knowledge"
+        }
+      ],
+      "type": "plan"
+    },
+    "tool_status": {
+      "duration_ms": null,
+      "error_code": null,
+      "status": "running",
+      "step_id": "s1",
+      "tool": "plan_entry",
+      "type": "tool_status"
+    },
+    "validation": {
+      "contradictions": [],
+      "reasons": [
+        "No live quote: levels use the last close; recheck the price before acting.",
+        "Regime fit unknown for this setup.",
+        "Not from a validated strategy: research idea only, no backtest evidence.",
+        "The news feed is stale or down: recent news may be missing."
+      ],
+      "type": "validation",
+      "verdict": "conditional"
+    }
+  },
+  "schema_version": "advisor-event.v1",
+  "sequence": [
+    "meta",
+    "plan",
+    "validation",
+    "cards",
+    "citations",
+    "done"
+  ],
+  "statuses": [
+    {
+      "duration_ms": 0,
+      "error_code": null,
+      "status": "ok",
+      "step_id": "s1",
+      "tool": "plan_entry",
+      "type": "tool_status"
+    },
+    {
+      "agent": "fundamental",
+      "duration_ms": 0,
+      "status": "insufficient_data",
+      "step_id": "s2",
+      "type": "agent_status"
+    },
+    {
+      "duration_ms": 0,
+      "error_code": null,
+      "status": "ok",
+      "step_id": "s3",
+      "tool": "search_knowledge",
+      "type": "tool_status"
+    }
+  ]
+}
