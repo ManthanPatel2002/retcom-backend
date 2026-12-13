@@ -42,6 +42,12 @@ EXPECTED = {
     "get_strategy",
     "get_paper_results",
     "request_backtest",
+    "plan_entry",
+    "plan_options",
+    "compare_symbols",
+    "review_portfolio",
+    "screen_long_term",
+    "strategy_attribution",
 }
 
 

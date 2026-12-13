@@ -23,14 +23,14 @@ class AnalysisIn(ToolInput):
     horizon: Horizon = "swing"
 
 
-def _technical(a: AnalysisIn, ctx: ToolContext) -> SpecialistResult:
+def technical_result(a: AnalysisIn, ctx: ToolContext) -> SpecialistResult:
     req = request(ctx, known_symbol(ctx, a.symbol), a.horizon)
     ps = data.daily_bars(ctx.db, a.symbol, 420, ctx.now)
     idx = data.index_bars(ctx.db, INDEX_NAME, 420, ctx.now)
     return technical.run(req, ps, scfg.get(), index=idx)
 
 
-def _fundamental(a: AnalysisIn, ctx: ToolContext) -> SpecialistResult:
+def fundamental_result(a: AnalysisIn, ctx: ToolContext) -> SpecialistResult:
     req = request(ctx, known_symbol(ctx, a.symbol), a.horizon)
     ps = data.daily_bars(ctx.db, a.symbol, 10, ctx.now)
     price = ps.bars[-1].close if ps else None
@@ -44,17 +44,18 @@ def _fundamental(a: AnalysisIn, ctx: ToolContext) -> SpecialistResult:
 
 
 async def get_technicals(a: AnalysisIn, ctx: ToolContext) -> ToolResult:
-    return from_specialist("get_technicals", _technical(a, ctx))
+    return from_specialist("get_technicals", technical_result(a, ctx))
 
 
 async def get_fundamentals(a: AnalysisIn, ctx: ToolContext) -> ToolResult:
-    return from_specialist("get_fundamentals", _fundamental(a, ctx))
+    return from_specialist("get_fundamentals", fundamental_result(a, ctx))
 
 
 async def get_fundtech(a: AnalysisIn, ctx: ToolContext) -> ToolResult:
     req = request(ctx, a.symbol, a.horizon)
     return from_specialist(
-        "get_fundtech", fundtech.run(req, _fundamental(a, ctx), _technical(a, ctx), scfg.get())
+        "get_fundtech",
+        fundtech.run(req, fundamental_result(a, ctx), technical_result(a, ctx), scfg.get()),
     )
 
 

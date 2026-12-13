@@ -43,6 +43,9 @@
   search, strategies, user-scoped paper results, admin-only read-only backtest). Strict schemas, identity from
   the server context, pydantic re-validation, per-tool timeout, safe error codes; static guard test that tools
   never write, trade, run SQL text or execute code. 20 tests on the throwaway test DB.
+- 2026-12-13: Advisor chat M6: 6 workflow tools (`advisor_chat/tools/workflows.py`): plan_entry (validated by the
+  M5 engine; levels withheld unless the verdict allows a plan), plan_options, compare_symbols, review_portfolio
+  (own paper positions), screen_long_term, strategy_attribution. 7 tests.
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.

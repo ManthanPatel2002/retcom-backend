@@ -35,98 +35,115 @@ def sessions(n: int, end: date) -> list[date]:
     return sorted(out)
 
 
-def market(symbol: str = "TESTCO", n: int = 300, start_px: int = 100) -> list[date]:
-    """An uptrending EQ security with n daily bars, its NSE instrument, an index and a calendar."""
+def _bar(sid: int, ts: datetime, p: Decimal, vol: int) -> hdb.Candle1d:
+    paise = int(p * 100)
+    return hdb.Candle1d(
+        security_id=sid,
+        ts=ts,
+        open_p=paise - 50,
+        high_p=paise + 150,
+        low_p=paise - 150,
+        close_p=paise,
+        volume=vol,
+        vintage=NOW.date(),
+    )
+
+
+def _inst(
+    token: str,
+    kind: str,
+    symbol: str,
+    underlying: str,
+    lot: int,
+    expiry: date | None = None,
+    strike: Decimal | None = None,
+) -> mdb.Instrument:
+    return mdb.Instrument(
+        token=token,
+        exchange="NSE" if kind == "EQ" else "NFO",
+        kind=kind,
+        symbol=symbol,
+        underlying=underlying,
+        name=underlying,
+        lot_size=lot,
+        tick_size=Decimal("0.05"),
+        expiry=expiry,
+        strike=strike,
+        multiplier=Decimal(1),
+        settlement="none" if kind == "EQ" else "physical",
+        underlying_token=None,
+        is_index_underlying=False,
+        active=True,
+        updated_at=NOW,
+    )
+
+
+def market(
+    symbol: str = "TESTCO",
+    n: int = 300,
+    start_px: int = 100,
+    token: str = "9001",
+    volume: int = 500_000,
+    drift: str = "0.25",
+) -> list[date]:
+    """An uptrending EQ security with n daily bars and its NSE instrument. The first call also
+    adds the Nifty 50 index, the calendar and one option contract on TESTCO."""
     days = sessions(n, NOW.date())
     with Session(get_engine()) as db:
+        first = db.get(hdb.TradingDay, (days[0], "NSE_EQ")) is None
         sec = hdb.Security(
             exchange="NSE",
-            token="9001",
+            token=token,
             kind="EQ",
             symbol=symbol,
             series="EQ",
             name=f"{symbol} Ltd",
-            isin="INE000T01011",
-            first_seen=days[0],
-            last_seen=days[-1],
-            active=True,
-            first_bar_1d=days[0],
-        )
-        idx = hdb.Security(
-            exchange="NSE",
-            token="99926000",
-            kind="IDX",
-            symbol="Nifty 50",
-            series="",
-            name="Nifty 50",
             isin=None,
             first_seen=days[0],
             last_seen=days[-1],
             active=True,
             first_bar_1d=days[0],
         )
-        db.add_all([sec, idx])
+        db.add(sec)
+        idx = None
+        if first:
+            idx = hdb.Security(
+                exchange="NSE",
+                token="99926000",
+                kind="IDX",
+                symbol="Nifty 50",
+                series="",
+                name="Nifty 50",
+                isin=None,
+                first_seen=days[0],
+                last_seen=days[-1],
+                active=True,
+                first_bar_1d=days[0],
+            )
+            db.add(idx)
         db.flush()
         for i, d in enumerate(days):
             ts = datetime.combine(d, datetime.min.time(), tzinfo=UTC) + timedelta(
                 hours=3, minutes=45
             )
-            px = Decimal(start_px) + Decimal(i) / 4 + Decimal((i % 7) - 3)
-            for s, p in ((sec, px), (idx, Decimal(20000) + i * 5)):
-                paise = int(p * 100)
-                db.add(
-                    hdb.Candle1d(
-                        security_id=s.security_id,
-                        ts=ts,
-                        open_p=paise - 50,
-                        high_p=paise + 150,
-                        low_p=paise - 150,
-                        close_p=paise,
-                        volume=500_000,
-                        vintage=NOW.date(),
-                    )
+            px = Decimal(start_px) + Decimal(i) * Decimal(drift) + Decimal((i % 7) - 3)
+            db.add(_bar(sec.security_id, ts, px, volume))
+            if idx is not None:
+                db.add(_bar(idx.security_id, ts, Decimal(20000) + i * 5, 0))
+                db.add(hdb.TradingDay(day=d, segment="NSE_EQ", kind="normal", source="test"))
+        db.add(_inst(token, "EQ", f"{symbol}-EQ", symbol, 1))
+        if first:
+            db.add(
+                _inst(
+                    "70001",
+                    "CE",
+                    f"{symbol}26DEC100CE",
+                    symbol,
+                    500,
+                    date(2026, 12, 29),
+                    Decimal(100),
                 )
-            db.add(hdb.TradingDay(day=d, segment="NSE_EQ", kind="normal", source="test"))
-        db.add(
-            mdb.Instrument(
-                token="9001",
-                exchange="NSE",
-                kind="EQ",
-                symbol=f"{symbol}-EQ",
-                underlying=symbol,
-                name=symbol,
-                lot_size=1,
-                tick_size=Decimal("0.05"),
-                expiry=None,
-                strike=None,
-                multiplier=Decimal(1),
-                settlement="none",
-                underlying_token=None,
-                is_index_underlying=False,
-                active=True,
-                updated_at=NOW,
             )
-        )
-        db.add(
-            mdb.Instrument(
-                token="70001",
-                exchange="NFO",
-                kind="CE",
-                symbol=f"{symbol}26DEC100CE",
-                underlying=symbol,
-                name=symbol,
-                lot_size=500,
-                tick_size=Decimal("0.05"),
-                expiry=date(2026, 12, 29),
-                strike=Decimal(100),
-                multiplier=Decimal(1),
-                settlement="physical",
-                underlying_token="9001",
-                is_index_underlying=False,
-                active=True,
-                updated_at=NOW,
-            )
-        )
         db.commit()
     return days
 
