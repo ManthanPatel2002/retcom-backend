@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -21,7 +22,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from retcom.advisor_chat import events as ev
-from retcom.advisor_chat import memory, orchestrator
+from retcom.advisor_chat import memory, ops, orchestrator
 from retcom.advisor_chat.intents import INTENTS
 from retcom.advisor_chat.models import Conversation
 from retcom.advisor_chat.tools import ToolContext, specs
@@ -82,7 +83,7 @@ NowDep = Annotated[datetime, Depends(clock)]
 
 
 def provider_factory(settings: SettingsDep) -> Callable[[], LLMProvider]:
-    return lambda: advisor_provider(settings)
+    return lambda: ops.GuardedProvider(advisor_provider(settings))
 
 
 @lru_cache(maxsize=1)
@@ -97,7 +98,8 @@ def _knowledge() -> Any:
 
 
 def knowledge(settings: SettingsDep) -> Any:
-    return _knowledge() if settings.advisor_rag_enabled else None
+    k = _knowledge() if settings.advisor_rag_enabled else None
+    return ops.GuardedKnowledge(k) if k is not None else None
 
 
 ProviderDep = Annotated[Callable[[], LLMProvider], Depends(provider_factory)]
@@ -155,7 +157,13 @@ async def chat(
         await memory.check_limits(db, r, settings, user.id, now)
         conv = memory.start(db, user.id, body.conversation_id, body.message, now)
     except memory.LimitReached as e:
+        ops.METRICS.limited()
         raise HTTPException(429, e.message) from None
+    except memory.LimitsUnavailable:
+        log.warning("advisor chat refused: rate-limit store unavailable (request %s)", rid)
+        raise HTTPException(
+            503, "The advisor is unavailable right now. Please try later."
+        ) from None
     except memory.NotFound:
         raise HTTPException(404, "Conversation not found.") from None
     hist = memory.history(db, conv)
@@ -167,6 +175,8 @@ async def chat(
     bind = db.get_bind()
 
     async def events() -> AsyncIterator[str]:
+        t0 = time.monotonic()
+        degraded = False
         state = orchestrator.TurnState()
         req = orchestrator.TurnRequest(body.message, conv_id, rid, hist, active)
         saved = False
@@ -207,6 +217,7 @@ async def chat(
                     req, ctx, settings, make_provider, state, on_pref
                 ):
                     if isinstance(e, ev.Done | ev.ErrorEv):
+                        degraded = isinstance(e, ev.Done) and e.degraded
                         mid, aid = save()
                         saved = True
                         if isinstance(e, ev.Done):
@@ -216,12 +227,71 @@ async def chat(
                 if not saved:  # client went away: keep usage for the limits, mark as error
                     state.error_code = state.error_code or "cancelled"
                     save()
+                _observe(state, rid, conv_id, degraded, time.monotonic() - t0)
 
     return StreamingResponse(
         events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no", "X-Request-ID": rid},
     )
+
+
+def _observe(
+    state: orchestrator.TurnState, rid: str, conv_id: str, degraded: bool, seconds: float
+) -> None:
+    """Metrics and one log line per turn; never the message text."""
+    verdict = (
+        state.agg.verdict
+        if state.agg
+        else ("not_applicable" if state.final_text and not state.error_code else None)
+    )
+    steps = [(t.tool, t.status) for t in state.trace]
+    intent = state.intent.intent if state.intent else None
+    ops.METRICS.turn(
+        intent=intent,
+        verdict=verdict,
+        degraded=degraded,
+        error_code=state.error_code,
+        steps=steps,
+        usage=state.usage,
+        cost_usd=state.cost_usd,
+        seconds=seconds,
+    )
+    ops.log_turn(
+        {
+            "request_id": rid,
+            "conversation_id": conv_id,
+            "intent": intent,
+            "verdict": verdict,
+            "degraded": degraded,
+            "error_code": state.error_code,
+            "steps": [f"{t}:{st}" for t, st in steps],
+            "input_tokens": state.usage.input_tokens,
+            "output_tokens": state.usage.output_tokens,
+            "cost_usd": str(state.cost_usd),
+            "seconds": round(seconds, 2),
+        }
+    )
+
+
+@router.get("/health")
+async def health(
+    user: CurrentUser, db: SessionDep, r: RedisDep, settings: SettingsDep, kb: KnowledgeDep
+) -> dict[str, Any]:
+    """Readiness of what the chat depends on (no secrets, no counts)."""
+    try:
+        redis_ok = bool(await r.ping())
+    except Exception:  # noqa: BLE001 - report, never crash the health check
+        redis_ok = False
+    return ops.readiness(db, settings, kb, redis_ok)
+
+
+@router.get("/metrics")
+def metrics(user: CurrentUser) -> dict[str, Any]:
+    """Admin only: in-process counters (turns, verdicts, step statuses, latency, tokens, cost)."""
+    if user.role != "admin":
+        raise HTTPException(403, "Only an admin can read metrics.")
+    return ops.METRICS.snapshot()
 
 
 @router.get("/chat/quota")

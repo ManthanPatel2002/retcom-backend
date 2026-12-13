@@ -26,6 +26,9 @@ class FakeRedis:
         self.ttls: dict[str, int] = {}
         self.published: list[tuple[str, str]] = []
 
+    async def ping(self) -> bool:
+        return True
+
     async def get(self, k: str) -> str | None:
         return self.kv.get(k)
 

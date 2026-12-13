@@ -67,7 +67,21 @@
   → withheld). Requests to approve/promote/retire/roll back get a fixed refusal. New admin-only `request_research` tool
   (only when the user's own message asks) via shared `agents_api.service.file_research` + `write_allowed` (the
   /agents/research route uses the same code).
+- 2026-12-13: Advisor chat M12 evaluation (`tests/advisor_eval/`): routing set (150 labelled questions, rules path
+  only; floors intent 0.72, symbols 0.95, specialist set 0.90), the 15 prompt scenarios end to end, reliability faults,
+  opt-in live-model check (`-m llm_eval`, ADVISOR_LIVE_EVAL=1, cost cap; never run without the owner's OK). Fixes it
+  found: "buy N shares … for me" now gets the trade refusal; a missing entry plan is `no_suitable_setup`, never
+  conditional. Results: docs/advisor-chat/EVALUATION.md.
+- 2026-12-13: Advisor chat M13: import-boundary test over the whole `advisor_chat` package (no broker/order/sim/
+  subprocess imports; only `RedisDep` from trading.bridge); SEBI F&O risk notice on every options answer.
+  Docs: docs/advisor-chat/SECURITY.md, COMPLIANCE.md. pip-audit and npm audit clean.
+- 2026-12-13: Advisor chat M14 (`advisor_chat/ops.py`): circuit breakers (model: transient errors only; Qdrant),
+  per-process metrics (admin GET /advisor/metrics), readiness GET /advisor/health (database, chat tables, Redis hard),
+  one `advisor_turn` JSON log line per turn (ids and counts, never the text). Redis down → 503, fail closed.
+  Runbook: docs/advisor-chat/RUNBOOK.md.
 ## Next
+- Advisor chat (needs approval): set ANTHROPIC_API_KEY; apply 0011 to the live DB after the M1–E deploy; run the
+  live-model evaluation (≤ $3); push/merge feat/advisor-chat. Metrics are per process (reset on restart).
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
 - Milestones M1/B/C/D: merge/deploy (user decision).

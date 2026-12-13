@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
+from redis.exceptions import RedisError
 from retcom_market.validation.models import Preferences
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
@@ -35,6 +36,10 @@ IST_OFFSET = timedelta(hours=5, minutes=30)
 
 class NotFound(Exception):
     """The object does not exist or belongs to someone else (the API answers 404 for both)."""
+
+
+class LimitsUnavailable(Exception):
+    """Redis is down: per-minute limits cannot be checked, so no new turn starts (fail closed)."""
 
 
 class LimitReached(Exception):
@@ -449,9 +454,12 @@ async def check_limits(
     db: Session, redis: Any, settings: Settings, user_id: int, now: datetime
 ) -> None:
     key = f"advisor:min:{user_id}:{int(now.timestamp()) // 60}"
-    n = await redis.incr(key)
-    if n == 1:
-        await redis.expire(key, 120)
+    try:
+        n = await redis.incr(key)
+        if n == 1:
+            await redis.expire(key, 120)
+    except (RedisError, OSError):
+        raise LimitsUnavailable from None
     if n > settings.advisor_per_minute:
         raise LimitReached("Too many messages this minute. Please wait a moment.")
     q = quota(db, settings, user_id, now)
