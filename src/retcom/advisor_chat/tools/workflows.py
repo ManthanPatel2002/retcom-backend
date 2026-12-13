@@ -30,6 +30,7 @@ from retcom_market.validation.engine import validate
 from retcom_market.validation.models import (
     EventIn,
     LastBar,
+    Preferences,
     QuoteIn,
     SizeIn,
     ValidationInput,
@@ -157,6 +158,7 @@ async def plan_entry(a: AnalysisIn, ctx: ToolContext) -> ToolResult:
                 for e in ni.events
             ),
             news_feed_ok=ni.feed_ok,
+            preferences=ctx.extras.get("preferences") or Preferences(),
         )
     )
     out: dict[str, Any] = {
@@ -218,8 +220,13 @@ async def plan_options(a: OptionsIn, ctx: ToolContext) -> ToolResult:
         raise ToolError("no_data", "No paper account found; give budget_inr.")
     req = request(ctx, a.underlying, "swing")
     res = options.run(req, data.option_chain(ctx.db, a.underlying, ctx.now), scfg.get())
+    prefs = ctx.extras.get("preferences")
     p = options_plan.build(
-        a.underlying, res, capital_inr=capital or a.budget_inr or D(1), budget_inr=a.budget_inr
+        a.underlying,
+        res,
+        capital_inr=capital or a.budget_inr or D(1),
+        budget_inr=a.budget_inr,
+        fno_allowed=prefs.fno_allowed if prefs is not None else None,
     )
     return ToolResult(
         tool="plan_options",

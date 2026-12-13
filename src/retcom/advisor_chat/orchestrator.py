@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from retcom_market.validation.models import Preferences
 from sqlalchemy.orm import Session
 
 from retcom.advisor_chat import aggregate, executor, intents, planner, synthesis
@@ -220,6 +221,9 @@ async def run_turn(
     # 5. the answer
     out = state.synth
     pack = aggregate.data_pack(plan, state.results, agg)
+    prefs = ctx.extras.get("preferences")
+    if prefs is not None and prefs != Preferences():
+        pack["user_preferences"] = prefs.model_dump(mode="json")  # stated by the user only
     degraded_note: str | None = None
     if provider is None:
         degraded_note = "The AI writer is not configured; this is a summary of the checked data."

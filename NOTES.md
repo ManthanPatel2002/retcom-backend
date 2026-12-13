@@ -52,6 +52,11 @@
   (evidence E#, contradictions, verdict fixed before the model, cards from tool data), synthesis (checked
   stream: guard/grounding/citations per sentence, one rewrite, fallback summary), orchestrator + safe_turn
   (advisor-event.v1). New tool get_recommendations. 43 new tests (advisor_chat 70).
+- 2026-12-13: Advisor chat M8 memory: migration 0011 (frozen, idempotent: app.advisor_conversations, _messages,
+  _analyses, _preferences, _feedback; applied to the TEST DB only — live DB untouched), `advisor_chat/models.py`,
+  `memory.py` (owner-scoped reads/writes, history with strict alternation, save_turn + analysis audit trail,
+  stated-only preference parser, feedback, per-minute/day/monthly-USD limits). Preferences reach plan_entry
+  validation (pref_* checks) and plan_options (F&O). Test 0011's own DDL == models. 13 new tests.
 ## Next
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.

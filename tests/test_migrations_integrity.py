@@ -80,7 +80,7 @@ def test_head_matches_the_models() -> None:
 
 def test_autogenerate_sees_every_backend_table() -> None:
     names = {t.fullname for md in target_metadata() for t in md.tables.values()}
-    assert len(names) == 22
+    assert len(names) == 27  # 22 + the 5 advisor chat tables (0011)
     assert {n.split(".")[0] if "." in n else "public" for n in names} == OWNED_SCHEMAS
 
 
@@ -96,6 +96,23 @@ def test_round_trip_from_empty(fresh_url: str) -> None:
     eng.dispose()
     assert left == []
     command.upgrade(cfg, "head")
+    assert _drift(fresh_url) == []
+
+
+def test_0011_frozen_ddl_matches_the_models(fresh_url: str) -> None:
+    """The live database is at 0010 without the advisor chat tables, so there 0011 runs its own
+    frozen DDL (on a fresh database 0003 creates them first). That DDL must equal the models."""
+    cfg = _cfg(fresh_url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0010")
+    eng = create_engine(fresh_url)
+    with eng.connect() as c:
+        q = text(
+            "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename LIKE 'advisor_%'"
+        )
+        assert c.execute(q).scalar() == 0
+    eng.dispose()
+    command.upgrade(cfg, "0011")
     assert _drift(fresh_url) == []
 
 

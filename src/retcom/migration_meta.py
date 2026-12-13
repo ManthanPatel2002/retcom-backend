@@ -19,6 +19,7 @@ OWNED_SCHEMAS = frozenset({"public", "app", "paper"})
 def target_metadata() -> list[MetaData]:
     """Every backend model's metadata (models are split over three declarative bases)."""
     from retcom import models  # noqa: F401  (registers instruments on Base.metadata)
+    from retcom.advisor_chat import models as _chat  # noqa: F401
     from retcom.ask import models as _ask  # noqa: F401
     from retcom.auth.models import metadata as app_md
     from retcom.autopaper import models as _auto  # noqa: F401
