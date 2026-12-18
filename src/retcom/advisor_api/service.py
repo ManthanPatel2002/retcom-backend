@@ -15,7 +15,7 @@ from retcom_market.advisor import calibration, store
 from retcom_market.advisor import db as adb
 from retcom_market.advisor import perf as pf
 from retcom_market.advisor.risk import RiskConfig, load_risk_config
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -580,3 +580,22 @@ def vetoes(db: Session, limit: int) -> list[dict[str, Any]]:
         }
         for v in db.scalars(select(adb.Veto).order_by(adb.Veto.created_at.desc()).limit(limit))
     ]
+
+
+def calibration_reports(db: Session) -> dict[str, Any]:
+    c = adb.CalibrationReport
+    try:
+        newest = select(c.scope, func.max(c.id).label("mid")).group_by(c.scope).subquery()
+        rows = db.scalars(select(c).join(newest, c.id == newest.c.mid).order_by(c.scope)).all()
+    except SQLAlchemyError:
+        db.rollback()
+        return {"available": False, "min_n": calibration.MIN_N, "items": []}
+    return {
+        "available": True,
+        "min_n": calibration.MIN_N,
+        "items": [
+            {"scope": r.scope, "created_at": r.created_at.isoformat(), "source": r.source,
+             "n": r.n, "wins": r.wins, "status": r.status, "bands": r.bands, "note": r.note}
+            for r in rows
+        ],
+    }  # fmt: skip
