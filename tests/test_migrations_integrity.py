@@ -80,7 +80,7 @@ def test_head_matches_the_models() -> None:
 
 def test_autogenerate_sees_every_backend_table() -> None:
     names = {t.fullname for md in target_metadata() for t in md.tables.values()}
-    assert len(names) == 27  # 22 + the 5 advisor chat tables (0011)
+    assert len(names) == 28  # 22 + the 5 advisor chat tables (0011) + notifications (0012)
     assert {n.split(".")[0] if "." in n else "public" for n in names} == OWNED_SCHEMAS
 
 
@@ -112,7 +112,23 @@ def test_0011_frozen_ddl_matches_the_models(fresh_url: str) -> None:
         )
         assert c.execute(q).scalar() == 0
     eng.dispose()
-    command.upgrade(cfg, "0011")
+    command.upgrade(cfg, "head")  # 0011 and later run their own frozen DDL
+    assert _drift(fresh_url) == []
+
+
+def test_0012_frozen_ddl_matches_the_models(fresh_url: str) -> None:
+    """Same check for the notifications inbox: down to 0011, then 0012's own DDL."""
+    cfg = _cfg(fresh_url)
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0011")
+    eng = create_engine(fresh_url)
+    with eng.connect() as c:
+        q = text(
+            "SELECT count(*) FROM pg_tables WHERE schemaname='app' AND tablename='notifications'"
+        )
+        assert c.execute(q).scalar() == 0
+    eng.dispose()
+    command.upgrade(cfg, "0012")
     assert _drift(fresh_url) == []
 
 

@@ -1,0 +1,21 @@
+# Notification policy (market-intelligence Phase 4). [Strategy] defaults: change freely.
+# cooldown_s: the same dedup key does not notify again within this many seconds.
+# states: which opportunity transitions notify (forming is noisy: off by default).
+
+[opportunity]
+cooldown_s = 21600
+severity = "info"
+states = ["confirmed", "paper_eligible", "paper_entered", "exit_signal", "invalidated"]
+
+[risk]
+cooldown_s = 1800
+severity = "warning"
+
+[provider]
+cooldown_s = 21600
+severity = "warning"
+states = ["down", "degraded"]
+
+[job]
+cooldown_s = 3600
+severity = "warning"

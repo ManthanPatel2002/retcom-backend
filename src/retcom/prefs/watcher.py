@@ -20,10 +20,14 @@ from typing import Any
 from pydantic import ValidationError
 from retcom_market.advisor.notify import UiEventV1
 from retcom_market.md import bus
+from retcom_market.md import db as mdb
+from retcom_market.scanner import events as opp_events
 from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 
+from retcom.notifications import service as inbox
 from retcom.paper import models as PM
 from retcom.prefs import push
 from retcom.prefs.models import AlertRule, PushSubscription, UserSettings
@@ -92,6 +96,7 @@ class Watcher:
         self.engine, self.r = engine, r
         self.now = now_fn or (lambda: datetime.now(UTC))
         self.last_engine_alert: int | None = None
+        self.provider_status_ok = True  # False once md.provider_status is missing (old DB)
 
     async def sweep_rules(self) -> int:
         with Session(self.engine) as db:
@@ -142,6 +147,16 @@ class Watcher:
                 if uid is None:  # unknown or ownerless (strategy) account: nobody to notify
                     continue
                 n += 1
+                kind_txt = (
+                    str(alert.data.get("type") or alert.kind)[:40]
+                    if isinstance(alert.data, dict)
+                    else alert.kind
+                )
+                inbox.notify(
+                    db, uid, "risk", title="Paper risk alert", body=kind_txt.replace("_", " "),
+                    link="/paper", entity=("paper_alert", str(alert.id)),
+                    dedup_key=f"risk:{alert.account_id}:{alert.kind}", now=self.now(),
+                )  # fmt: skip
                 await E.publish(
                     self.r,
                     E.alerts_channel(uid),
@@ -153,18 +168,78 @@ class Watcher:
                     },
                 )
                 if prefs(db, uid).get("push_risk_alerts", True):
-                    kind = (
-                        str(alert.data.get("type") or alert.kind)[:40]
-                        if isinstance(alert.data, dict)
-                        else alert.kind
-                    )
                     await push.send_to_user(
                         db,
                         uid,
                         push.message(
-                            "Paper risk alert", kind.replace("_", " "), "/paper", f"r{alert.id}"
+                            "Paper risk alert", kind_txt.replace("_", " "), "/paper", f"r{alert.id}"
                         ),
                     )
+            db.commit()
+            return n
+
+    async def sweep_providers(self) -> int:
+        """Inbox entry when a provider is down/degraded (cooldown per provider + state)."""
+        if not self.provider_status_ok:
+            return 0
+        pol = inbox.policies()["provider"]
+        with Session(self.engine) as db:
+            try:
+                rows = db.execute(
+                    select(mdb.ProviderStatus.provider, mdb.ProviderStatus.state,
+                           mdb.ProviderStatus.last_error_code)
+                    .where(mdb.ProviderStatus.enabled,
+                           mdb.ProviderStatus.state.in_(sorted(pol.states)))
+                ).all()  # fmt: skip
+            except ProgrammingError:
+                log.info("provider status table missing; provider alerts off")
+                self.provider_status_ok = False
+                return 0
+            n = 0
+            now = self.now()
+            for name, state, code in rows:
+                for uid in inbox.active_users(db):
+                    made = inbox.notify(
+                        db, uid, "provider", title=f"Data provider {name} is {state}",
+                        body=f"last error: {code}" if code else "", link="/providers",
+                        entity=("provider", name), dedup_key=f"provider:{name}:{state}", now=now,
+                        severity="critical" if state == "down" else None,
+                    )  # fmt: skip
+                    n += made is not None
+            db.commit()
+            return n
+
+    async def on_opportunity(self, payload: dict[str, Any]) -> int:
+        """Scanner state change (``opportunity-event.v1``) → inbox for every active user, for the
+        states ``notify.toml`` lists. Anything off-contract is ignored."""
+        try:
+            ev = opp_events.OpportunityEventV1.model_validate(payload)
+        except ValidationError:
+            log.warning("opportunity event refused by the opportunity-event.v1 contract")
+            return 0
+        if ev.to_state not in inbox.policies()["opportunity"].states:
+            return 0
+        side = "Buy" if ev.side == "buy" else "Sell"
+        title = f"{ev.symbol}: {ev.to_state.replace('_', ' ')} ({side})"
+        body = ev.reason
+        if ev.entry and ev.stop:
+            body = f"entry {ev.entry}, stop {ev.stop}. {body}"
+        with Session(self.engine) as db:
+            n = 0
+            for uid in inbox.active_users(db):
+                made = inbox.notify(
+                    db, uid, "opportunity", title=title, body=f"{body} (paper only)",
+                    link=f"/scanner?id={ev.opportunity_id}",
+                    entity=("opportunity", ev.opportunity_id),
+                    dedup_key=f"opp:{ev.opportunity_id}:{ev.to_state}", now=self.now(),
+                )  # fmt: skip
+                if made is not None:
+                    n += 1
+                    await E.publish(
+                        self.r, E.alerts_channel(uid),
+                        {"type": "notification", "id": made.id, "kind": "opportunity"},
+                    )  # fmt: skip
+            db.commit()
             return n
 
     async def on_rec(self, payload: dict[str, Any]) -> int:
@@ -199,10 +274,10 @@ class Watcher:
 
     async def run(self, stop: asyncio.Event) -> None:
         ps = self.r.pubsub()
-        await ps.subscribe(E.RECS)
+        await ps.subscribe(E.RECS, opp_events.OPPS)
         try:
             while not stop.is_set():
-                for step in (self.sweep_rules, self.sweep_engine_alerts):
+                for step in (self.sweep_rules, self.sweep_engine_alerts, self.sweep_providers):
                     try:
                         await step()
                     except Exception as e:  # noqa: BLE001 - isolation: a watcher bug must never stop the paper engine
@@ -215,10 +290,13 @@ class Watcher:
                         ignore_subscribe_messages=True, timeout=min(left, 1.0)
                     )
                     if msg and msg.get("type") == "message":
+                        ch = msg.get("channel")
+                        ch = ch.decode() if isinstance(ch, bytes) else ch
+                        handler = self.on_opportunity if ch == opp_events.OPPS else self.on_rec
                         try:
-                            await self.on_rec(json.loads(msg["data"]))
+                            await handler(json.loads(msg["data"]))
                         except Exception as e:  # noqa: BLE001 - same isolation for rec pushes
-                            log.warning("rec push failed: %s", type(e).__name__)
+                            log.warning("event handling failed: %s", type(e).__name__)
                     elif not msg:
                         await asyncio.sleep(0)
         finally:
