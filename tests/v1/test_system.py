@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from retcom_market.md import bus
 
@@ -61,8 +62,9 @@ def test_system_status_shape_without_secrets(api: TestClient, redis: FakeRedis) 
     r = api.get("/api/v1/system/status")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"market", "feed", "broker", "advisor", "news", "ask"}
+    assert set(body) == {"market", "feed", "broker", "advisor", "news", "ask", "trading_mode"}
     assert body["broker"]["mode"] == "paper_only"
+    assert body["trading_mode"] == "paper"
     assert body["advisor"] == {"available": True, "last_run": None}
     assert "key" not in str(body["ask"]).lower().replace("configured", "")
     assert body["market"]["phase"] in {
@@ -83,3 +85,16 @@ def test_market_status(api: TestClient) -> None:
     body = api.get("/api/v1/market/status").json()
     assert body["holiday_list_verified"] is False
     assert body["next_open"] > body["last_close"]
+
+
+def test_settings_refuse_any_trading_mode_but_paper(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
+    from retcom.config import Settings
+
+    monkeypatch.setenv("TRADING_MODE", "paper")
+    assert Settings(database_url="postgresql://x/y").trading_mode == "paper"
+    for bad in ("live", "real", ""):
+        monkeypatch.setenv("TRADING_MODE", bad)
+        with pytest.raises(ValidationError):
+            Settings(database_url="postgresql://x/y")

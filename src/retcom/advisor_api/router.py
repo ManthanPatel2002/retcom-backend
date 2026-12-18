@@ -46,6 +46,13 @@ def recommendations_summary(user: CurrentUser, db: SessionDep) -> dict[str, Any]
     return svc.summary(db, _now())
 
 
+@router.get("/calibration")
+def calibration_reports(user: CurrentUser, db: SessionDep) -> dict[str, Any]:
+    """Latest calibration report per scope (all, agent:<id>, strategy:<id>): closed paper trades
+    per confidence band. Read-only; computed weekly by the job worker."""
+    return svc.calibration_reports(db)
+
+
 @router.get("/recommendations/{rec_id}")
 def recommendation(rec_id: RecId, user: CurrentUser, db: SessionDep) -> dict[str, Any]:
     d = svc.detail(db, rec_id, _now())

@@ -71,6 +71,7 @@ async def snapshot(db: Session, r: Any) -> dict[str, Any]:
         "market": market_out(m),
         "feed": feed_out(f),
         "broker": {"provider": "angel_one", "session_ok": f.connected > 0, "mode": "paper_only"},
+        "trading_mode": settings.trading_mode,
         "advisor": advisor_status(db),
         "news": news_status(db),
         "ask": {"configured": settings.anthropic_api_key is not None, "model": settings.ask_model},

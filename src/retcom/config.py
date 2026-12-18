@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "development"
+    # Paper-trading only (prompt §24). Any other TRADING_MODE value fails settings validation, so
+    # the API, the paper engine and every worker refuse to start. There is no live-order code.
+    trading_mode: Literal["paper"] = "paper"
     database_url: str
     redis_url: str = ""
     # HS256 key for access tokens; >= 32 random bytes. Required by the auth endpoints.

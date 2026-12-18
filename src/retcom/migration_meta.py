@@ -25,6 +25,7 @@ def target_metadata() -> list[MetaData]:
     from retcom.autopaper import models as _auto  # noqa: F401
     from retcom.db import Base
     from retcom.market import models as _market  # noqa: F401
+    from retcom.notifications import models as _notif  # noqa: F401
     from retcom.paper.models import metadata as paper_md
     from retcom.prefs import models as _prefs  # noqa: F401
 

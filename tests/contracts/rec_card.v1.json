@@ -1,6 +1,16 @@
 {
   "agent": "technical-trader",
   "book": "leader",
+  "calibration": {
+    "as_of": null,
+    "band": "medium",
+    "ci_high": null,
+    "ci_low": null,
+    "n": 0,
+    "note": "No calibration report yet: no closed paper trades analysed.",
+    "status": "none",
+    "win_rate": null
+  },
   "confidence": "58",
   "confidence_band": "medium",
   "confidence_note": "Ranks ideas; NOT a probability of profit.",
@@ -10,6 +20,7 @@
   "decision_id": "dec-0001",
   "entry": "480.00000000",
   "entry_type": "stop",
+  "evidence_note": null,
   "exchange": "NSE",
   "horizon": "swing",
   "id": "rec-0001",
@@ -21,6 +32,7 @@
   "live": true,
   "lot_size": 1,
   "lots": 121,
+  "opportunity": null,
   "option": null,
   "phase": "paper",
   "provenance": {
@@ -71,5 +83,6 @@
   "timeframe": "swing",
   "valid_until": "2026-12-10T14:00:00+00:00",
   "validation": "validated",
+  "votes": [],
   "why": "52-week-high breakout on 2x volume"
 }

@@ -63,6 +63,38 @@ class RegimeRefV1(_Strict):
     age_s: Annotated[int, Field(ge=0)]
 
 
+class OpportunityRefV1(_Strict):
+    """The scanner opportunity this rec came from (market-intelligence Phase 3); None if the rec
+    was not produced from a tracked setup."""
+
+    id: str
+    state: str
+
+
+class VoteV1(_Strict):
+    """One trader agent's vote in the leader's consensus (``advisor.decisions.votes``)."""
+
+    agent: str
+    signed: DecStr  # -1..1: direction x conviction
+    weight: DecStr
+    source: str  # candidate | view | dropped
+
+
+class CalibrationV1(_Strict):
+    """Closed paper trades in this rec's confidence band (``advisor.calibration_reports``,
+    scope "all"). A rate is shown only when the band has enough trades; it is a past paper
+    result, never a probability of profit."""
+
+    status: Literal["calibrated", "uncalibrated", "none"]
+    band: Literal["low", "medium", "high"]
+    n: Annotated[int, Field(ge=0)]
+    win_rate: DecStr | None
+    ci_low: DecStr | None
+    ci_high: DecStr | None
+    as_of: AwareDatetime | None
+    note: str
+
+
 class RecCardV1(_Strict):
     id: str
     run_id: str
@@ -109,3 +141,8 @@ class RecCardV1(_Strict):
     risk: RiskV1
     provenance: ProvenanceV1
     regime_snapshot: RegimeRefV1 | None
+    # market-intelligence Phase 6 (additive): None/[] when not known for this record
+    opportunity: OpportunityRefV1 | None = None
+    votes: list[VoteV1] = Field(default_factory=list)
+    calibration: CalibrationV1 | None = None
+    evidence_note: str | None = None  # the exact insufficient-data text when not validated
