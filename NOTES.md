@@ -1,7 +1,7 @@
 # Notes
 ## Done
 - 2026-12-18 market-intelligence merged (PR #4) and deployed; live DB at BE 0012. requirements.lock regenerated: the service venv now holds the stock-market deps (polars, mcp, qdrant-client, fastembed ...) the API imports; pip-audit clean.
-- 2026-12-18 market-intelligence (branch feat/market-intelligence, local only): /providers, /coverage, /scanner/*, /notifications (inbox, dedup + cooldown, BE migration 0012 NOT applied live), /system/health + /system/jobs (admin), /advisor/calibration, rec-card additive fields (opportunity, votes, calibration, evidence_note), watcher producers, B-05 plain decimals, TRADING_MODE. Next: workspace docs/implementation/FINAL_REPORT.md §24.
+- 2026-12-18 market-intelligence (merged PR #4; #6 adds data_quality on the rec detail): /providers, /coverage, /scanner/*, /notifications (inbox, dedup + cooldown, BE migration 0012 NOT applied live), /system/health + /system/jobs (admin), /advisor/calibration, rec-card additive fields (opportunity, votes, calibration, evidence_note), watcher producers, B-05 plain decimals, TRADING_MODE. Next: workspace docs/implementation/FINAL_REPORT.md §24.
 - 2026-12-04: FastAPI + Postgres (Docker) + Alembic; health, instruments, quotes endpoints; 18 tests.
 - 2026-12-05: Nakshatra UI API: system/market/advisor/strategies/news/broker routers, WS channels (anyio task group),
   Ask (Claude, SSE, quota, usage log 0004), chain analytics + iv_history (0005), payoff POP/greeks/margin, journal
