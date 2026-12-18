@@ -18,6 +18,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from pydantic import ValidationError
+from retcom_market.advisor import db as adb
 from retcom_market.advisor.notify import UiEventV1
 from retcom_market.md import bus
 from retcom_market.md import db as mdb
@@ -97,6 +98,8 @@ class Watcher:
         self.now = now_fn or (lambda: datetime.now(UTC))
         self.last_engine_alert: int | None = None
         self.provider_status_ok = True  # False once md.provider_status is missing (old DB)
+        self.jobs_ok = True  # False once advisor.jobs is missing (old DB)
+        self.last_failed_job: int | None = None
 
     async def sweep_rules(self) -> int:
         with Session(self.engine) as db:
@@ -209,6 +212,42 @@ class Watcher:
             db.commit()
             return n
 
+    async def sweep_jobs(self) -> int:
+        """Inbox entry for admins when a background job fails for good (not the backlog at
+        start; retries in progress are not failures)."""
+        if not self.jobs_ok:
+            return 0
+        j = adb.Job
+        with Session(self.engine) as db:
+            try:
+                if self.last_failed_job is None:
+                    self.last_failed_job = int(
+                        db.scalar(select(func.max(j.id)).where(j.status == "failed")) or 0
+                    )
+                    return 0
+                rows = db.execute(
+                    select(j.id, j.kind, j.error)
+                    .where(j.status == "failed", j.id > self.last_failed_job)
+                    .order_by(j.id)
+                    .limit(50)
+                ).all()
+            except ProgrammingError:
+                log.info("job table missing; job alerts off")
+                self.jobs_ok = False
+                return 0
+            n = 0
+            for jid, kind, error in rows:
+                self.last_failed_job = jid
+                for uid in inbox.admins(db):
+                    made = inbox.notify(
+                        db, uid, "job", title=f"Job failed: {kind.replace('_', ' ')}",
+                        body=(error or "")[:300], link="/system", entity=("job", str(jid)),
+                        dedup_key=f"job:{kind}", now=self.now(),
+                    )  # fmt: skip
+                    n += made is not None
+            db.commit()
+            return n
+
     async def on_opportunity(self, payload: dict[str, Any]) -> int:
         """Scanner state change (``opportunity-event.v1``) → inbox for every active user, for the
         states ``notify.toml`` lists. Anything off-contract is ignored."""
@@ -277,7 +316,12 @@ class Watcher:
         await ps.subscribe(E.RECS, opp_events.OPPS)
         try:
             while not stop.is_set():
-                for step in (self.sweep_rules, self.sweep_engine_alerts, self.sweep_providers):
+                for step in (
+                    self.sweep_rules,
+                    self.sweep_engine_alerts,
+                    self.sweep_providers,
+                    self.sweep_jobs,
+                ):
                     try:
                         await step()
                     except Exception as e:  # noqa: BLE001 - isolation: a watcher bug must never stop the paper engine

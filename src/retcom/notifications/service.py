@@ -90,3 +90,10 @@ def notify(
 def active_users(db: Session) -> list[int]:
     """Market-wide events (opportunities, providers) go to every active user."""
     return list(db.scalars(select(User.id).where(User.active).order_by(User.id)))
+
+
+def admins(db: Session) -> list[int]:
+    """System events (job failures) go to active admins only."""
+    return list(
+        db.scalars(select(User.id).where(User.active, User.role == "admin").order_by(User.id))
+    )

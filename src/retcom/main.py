@@ -26,6 +26,7 @@ from retcom.providers_api.router import router as providers_router
 from retcom.request_id import RequestIdMiddleware
 from retcom.scanner_api.router import router as scanner_router
 from retcom.strategies_api.router import router as strategies_router
+from retcom.system.jobs_api import router as system_jobs_router
 from retcom.system.router import router as system_router
 from retcom.trading import market, ws
 from retcom.trading.router import router as trading_router
@@ -104,6 +105,7 @@ def create_app() -> FastAPI:
     v1.include_router(providers_router)
     v1.include_router(scanner_router)
     v1.include_router(notifications_router)
+    v1.include_router(system_jobs_router)
     v1.include_router(market_ui_router)
     v1.include_router(ask_router)
     v1.include_router(advisor_router)
