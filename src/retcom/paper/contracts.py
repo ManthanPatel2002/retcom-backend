@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -55,10 +56,29 @@ class PaperFundsV1(BaseModel):
         return self
 
 
+_MONEY_FIELDS = ("cash", "margin_used", "available", "equity", "day_pnl")
+
+
+def plain(v: Decimal | str) -> str:
+    """Exact decimal as plain digits: ``Decimal("0E-12")`` -> ``"0.000000000000"`` (B-05: the
+    engine's ``str()`` can produce exponent notation, which the contract and the UI reject)."""
+    try:
+        d = v if isinstance(v, Decimal) else Decimal(str(v).strip())
+    except InvalidOperation:
+        return str(v)
+    if not d.is_finite():
+        return str(v)
+    return format(d, "f")
+
+
 def to_wire(view: Mapping[str, str]) -> dict[str, str]:
     """Validate and serialise; a view written before the contract (no ``schema_version`` /
-    ``stale``, e.g. still in Redis from an older engine) is read as a live view."""
+    ``stale``, e.g. still in Redis from an older engine) is read as a live view. Money values in
+    exponent notation are rewritten as plain digits (same value) before validation."""
     data = dict(view)
+    for f in _MONEY_FIELDS:
+        if data.get(f) is not None:
+            data[f] = plain(data[f])
     data.setdefault("schema_version", FUNDS_VERSION)
     data.setdefault("stale", "0")
     m = PaperFundsV1.model_validate(data)

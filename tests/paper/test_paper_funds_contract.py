@@ -94,3 +94,29 @@ def test_golden_fixture_is_mirrored_in_the_frontend() -> None:
     if not FRONTEND_COPY.parent.parent.parent.is_dir():
         pytest.skip("frontend repo is not checked out next to backend (workspace-only check)")
     assert FRONTEND_COPY.read_text() == GOLDEN.read_text(), "copy tests/contracts to frontend"
+
+
+def test_exponent_money_is_served_as_plain_digits() -> None:
+    """B-05: ``str(Decimal)`` can give ``0E-12``; the wire value must be plain digits, same value."""
+    view = {
+        "currency": "INR",
+        "cash": "500000",
+        "stale": "0",
+        "margin_used": "0E-12",
+        "available": "5E+5",
+        "equity": "500000.000000000000",
+        "day_pnl": "-0E-12",
+        "kill_switch": "0",
+        "daily_loss_breached": "0",
+    }
+    out = FC.to_wire(view)
+    assert out["margin_used"] == "0.000000000000"
+    assert out["available"] == "500000"
+    assert out["day_pnl"] == "-0.000000000000"
+
+
+def test_engine_funds_never_use_exponent_notation(core: PaperCore) -> None:
+    scenario(core)
+    view = funds(core, "u1-main")
+    for k in ("cash", "margin_used", "available", "equity", "day_pnl"):
+        assert "E" not in view[k].upper(), k

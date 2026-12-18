@@ -23,6 +23,7 @@ from retcom_market.sim.settlement import force_close_before_tender, settle_expir
 from retcom_market.sim.types import Exchange, Instrument, Kind, Order, Product, Quote
 
 from retcom.paper import commands as C
+from retcom.paper.contracts import plain
 
 SOD = time(8, 55)
 EOD = time(23, 58)
@@ -247,11 +248,11 @@ def funds(core: PaperCore, account_id: str) -> dict[str, str]:
         "schema_version": "paper-funds.v1",  # retcom/paper/contracts.py
         "stale": "0",
         "currency": acc.currency,
-        "cash": str(acc.cash),
-        "margin_used": str(acc.margin_used),
-        "available": str(e.available(account_id)),
-        "equity": str(equity),
-        "day_pnl": str(equity - start),
+        "cash": plain(acc.cash),
+        "margin_used": plain(acc.margin_used),
+        "available": plain(e.available(account_id)),
+        "equity": plain(equity),
+        "day_pnl": plain(equity - start),
         "kill_switch": "1" if lim and lim.kill_switch else "0",
         # daily loss limit hit this session: new entries blocked, exits allowed (engine RMS)
         "daily_loss_breached": "1" if lim and lim.loss_breached_at is not None else "0",
