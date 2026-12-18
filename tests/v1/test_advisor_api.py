@@ -29,7 +29,7 @@ def clean_advisor() -> Iterator[None]:
             text(
                 "TRUNCATE advisor.rec_events, advisor.paper_trades, advisor.recommendations, "
                 "advisor.vetoes, advisor.changes, advisor.runs, advisor.agent_views, "
-                "advisor.agent_reports, advisor.snapshots RESTART IDENTITY CASCADE"
+                "advisor.agent_reports, advisor.snapshots, md.data_coverage RESTART IDENTITY CASCADE"
             )
         )
 
@@ -155,6 +155,42 @@ def test_cards_summary_and_detail(api: TestClient) -> None:
     assert api.get(f"/api/v1/advisor/recommendations/{uuid.uuid4()}").status_code == 404
     assert api.get("/api/v1/advisor/recommendations/not-a-uuid").status_code == 422
     assert api.get("/api/v1/advisor/recommendations?style=evil").status_code == 422
+
+
+def test_detail_data_quality_from_coverage_and_stale_inputs(api: TestClient) -> None:
+    from datetime import date
+
+    from retcom_market.md import db as mdb
+
+    make_user()
+    login(api)
+    with Session(get_engine()) as s:
+        rid = add_rec(s)
+        bare = add_rec(s, symbol="NOCOV")
+        cov = {"category": "bars_1d", "exchange": "NSE", "refreshed_at": NOW, "status": "ok"}
+        s.add_all(
+            [
+                mdb.DataCoverage(symbol="TATAMOTORS", source="hist.candles_1d", rows=2400,
+                                 years=Decimal("9.80"), first_date=date(2016, 1, 4),
+                                 last_date=date(2026, 12, 4), gaps=0, **cov),
+                mdb.DataCoverage(symbol="TATAMOTORS", source="other", rows=10,
+                                 years=Decimal("0.10"), **{**cov, "status": "partial"}),
+                adb.AgentReportRow(run_id="20261205-1530-eod-abc123", agent="technical-trader",
+                                   report={"data_freshness": {"quotes": {"ok": False, "age_min": "95"},
+                                                              "bars_1d": {"ok": True}}}),
+                adb.AgentReportRow(run_id="20261205-1530-eod-abc123", agent="news-trader",
+                                   report={"data_freshness": {"quotes": {"ok": False}}}),
+            ]
+        )  # fmt: skip
+        s.commit()
+    dq = api.get(f"/api/v1/advisor/recommendations/{rid}").json()["data_quality"]
+    bars = dq["coverage"]["bars_1d"]
+    assert bars["source"] == "hist.candles_1d" and bars["years"] == "9.80"  # deepest source
+    assert bars["status"] == "ok" and bars["last_date"] == "2026-12-04"
+    assert dq["coverage"]["fundamentals"] is None  # not measured: shown as such, not invented
+    assert dq["stale_inputs"] == ["quotes"]  # once, though two agents flagged it
+    d2 = api.get(f"/api/v1/advisor/recommendations/{bare}").json()["data_quality"]
+    assert d2["coverage"] == {"bars_1d": None, "fundamentals": None}
 
 
 def test_activity_perf_overlays_vetoes(api: TestClient) -> None:

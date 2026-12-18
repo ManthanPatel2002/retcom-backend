@@ -15,6 +15,7 @@ from retcom_market.advisor import calibration, store
 from retcom_market.advisor import db as adb
 from retcom_market.advisor import perf as pf
 from retcom_market.advisor.risk import RiskConfig, load_risk_config
+from retcom_market.md import db as mdb
 from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -332,6 +333,43 @@ def missing_inputs(db: Session, run_id: str) -> list[str]:
     return seen
 
 
+DQ_CATEGORIES = ("bars_1d", "fundamentals")
+
+
+def data_quality(db: Session, symbol: str, run_id: str) -> dict[str, Any]:
+    """What the record was built on: stored coverage for the symbol (history depth, fundamentals)
+    and the inputs the run's agents marked stale. Facts only; nothing is scored here. A missing
+    coverage table (DB not migrated) reads as "not measured", never as an error."""
+    coverage: dict[str, Any] = {c: None for c in DQ_CATEGORIES}
+    try:
+        rows = db.scalars(
+            select(mdb.DataCoverage).where(
+                mdb.DataCoverage.symbol == symbol, mdb.DataCoverage.category.in_(DQ_CATEGORIES)
+            )
+        ).all()
+    except SQLAlchemyError:
+        db.rollback()
+        rows = []
+    for c in sorted(rows, key=lambda x: x.rows):  # several sources: keep the deepest
+        coverage[c.category] = {
+            "status": c.status,
+            "years": None if c.years is None else str(c.years),
+            "first_date": c.first_date.isoformat() if c.first_date else None,
+            "last_date": c.last_date.isoformat() if c.last_date else None,
+            "gaps": c.gaps,
+            "source": c.source,
+            "refreshed_at": c.refreshed_at.isoformat(),
+        }
+    stale: list[str] = []
+    reps = db.scalars(select(adb.AgentReportRow).where(adb.AgentReportRow.run_id == run_id)).all()
+    for rep in reps:
+        fresh = rep.report.get("data_freshness") or {}
+        for name, f in sorted(fresh.items()) if isinstance(fresh, dict) else ():
+            if isinstance(f, dict) and f.get("ok") is False and name not in stale:
+                stale.append(str(name))
+    return {"coverage": coverage, "stale_inputs": stale}
+
+
 def detail(db: Session, rid: str, now: datetime) -> dict[str, Any] | None:
     r = db.get(adb.Recommendation, rid)
     if r is None:
@@ -364,6 +402,7 @@ def detail(db: Session, rid: str, now: datetime) -> dict[str, Any] | None:
         "regime": rec.get("regime", {}),
         "knowledge_used": rec.get("knowledge_used", []),
         "missing_inputs": missing_inputs(db, r.run_id),
+        "data_quality": data_quality(db, r.symbol, r.run_id),
         "lifecycle": [
             {
                 "at": e.at.isoformat(),
