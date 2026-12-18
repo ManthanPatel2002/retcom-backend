@@ -24,7 +24,7 @@ from retcom_market.strategies.templates import REGISTRY
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from retcom.advisor_api.service import card
+from retcom.advisor_api.service import card, card_extras
 from retcom.agents_api.types import AgentId
 from retcom.auth.deps import CurrentUser
 from retcom.autopaper.models import AutoTrade
@@ -154,7 +154,8 @@ def picks(db: Session, sids: list[str], since: datetime, now: datetime) -> list[
         .order_by(R.created_at.desc())
         .limit(100)
     ).all()
-    return [{**card(r, now), "strategy_id": r.strategy_id} for r in rows]
+    extras = card_extras(db, rows)
+    return [{**card(r, now, extras.get(r.id)), "strategy_id": r.strategy_id} for r in rows]
 
 
 @router.get("/overview")

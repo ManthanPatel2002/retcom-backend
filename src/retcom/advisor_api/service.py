@@ -5,16 +5,18 @@ missing inputs and vetoes are returned, not hidden. Money is Decimal, returned a
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from retcom_market.advisor import calibration, store
 from retcom_market.advisor import db as adb
 from retcom_market.advisor import perf as pf
-from retcom_market.advisor import store
 from retcom_market.advisor.risk import RiskConfig, load_risk_config
 from sqlalchemy import and_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 OPEN = store.OPEN
@@ -69,7 +71,9 @@ PROVENANCE_KEYS = (
 )
 
 
-def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
+def card(
+    r: adb.Recommendation, now: datetime, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     rec = r.record or {}
     cand = rec.get("candidate", {})
     inst = cand.get("instrument", {})
@@ -142,6 +146,74 @@ def card(r: adb.Recommendation, now: datetime) -> dict[str, Any]:
         },
         "provenance": {k: prov.get(k) for k in PROVENANCE_KEYS},
         "regime_snapshot": {k: reg[k] for k in REGIME_KEYS} if reg else None,
+        "evidence_note": None if validation == "validated" else calibration.INSUFFICIENT,
+        **(extra if extra is not None else _no_extras()),
+    }
+
+
+def _no_extras() -> dict[str, Any]:
+    return {"opportunity": None, "votes": [], "calibration": None}
+
+
+def _cal_out(band: str, rep: adb.CalibrationReport | None) -> dict[str, Any] | None:
+    if band not in calibration.BANDS:
+        return None
+    if rep is None:
+        return {"status": "none", "band": band, "n": 0, "win_rate": None, "ci_low": None,
+                "ci_high": None, "as_of": None,
+                "note": "No calibration report yet: no closed paper trades analysed."}  # fmt: skip
+    row = next((b for b in rep.bands if b.get("band") == band), None) or {"n": 0, "wins": 0}
+    n, ok = int(row.get("n", 0)), row.get("status") == "calibrated"
+    if ok:
+        note = (f"{n} closed paper trades in the {band} band: {row.get('wins', 0)} made money "
+                f"after costs (95% interval {row['ci_low']}-{row['ci_high']}). A past paper "
+                "result, not a probability of profit.")  # fmt: skip
+    else:
+        note = (f"Uncalibrated: {n} closed paper trades in the {band} band "
+                f"(need {calibration.MIN_N}).")  # fmt: skip
+    return {
+        "status": "calibrated" if ok else "uncalibrated", "band": band, "n": n,
+        "win_rate": row.get("win_rate") if ok else None,
+        "ci_low": row.get("ci_low") if ok else None,
+        "ci_high": row.get("ci_high") if ok else None,
+        "as_of": rep.created_at.isoformat(), "note": note,
+    }  # fmt: skip
+
+
+def card_extras(db: Session, rows: Sequence[adb.Recommendation]) -> dict[str, dict[str, Any]]:
+    """Opportunity link, consensus votes and band calibration for many cards in 3 queries. A
+    database without the Phase 3/6 tables answers with the empty defaults."""
+    if not rows:
+        return {}
+    ids = [r.id for r in rows]
+    dids = [r.decision_id for r in rows if r.decision_id]
+    opps: dict[str, dict[str, str]] = {}
+    votes: dict[str, list[dict[str, str]]] = {}
+    rep: adb.CalibrationReport | None = None
+    try:
+        o = adb.Opportunity
+        for rid, oid, st in db.execute(
+            select(o.rec_id, o.id, o.state).where(o.rec_id.in_(ids))
+        ).all():
+            if rid:
+                opps[rid] = {"id": oid, "state": st}
+        rep = calibration.latest(db)
+    except SQLAlchemyError:
+        db.rollback()
+    if dids:
+        d = adb.Decision
+        for did, vs in db.execute(select(d.id, d.votes).where(d.id.in_(dids))).all():
+            votes[did] = [
+                {k: str(v.get(k, "")) for k in ("agent", "signed", "weight", "source")}
+                for v in (vs or []) if isinstance(v, dict)
+            ]  # fmt: skip
+    return {
+        r.id: {
+            "opportunity": opps.get(r.id),
+            "votes": votes.get(r.decision_id or "", []),
+            "calibration": _cal_out(r.confidence_band, rep),
+        }
+        for r in rows
     }
 
 
@@ -166,7 +238,8 @@ def list_recs(
     if live_only:
         q = q.where(adb.Recommendation.status.in_(OPEN), adb.Recommendation.valid_until > now)
     rows = db.scalars(q.limit(500)).all()
-    out = [card(r, now) for r in rows]
+    extras = card_extras(db, rows)
+    out = [card(r, now, extras.get(r.id)) for r in rows]
     if style:
         out = [c for c in out if c["style"] == style]
     return out[:limit]
@@ -272,7 +345,7 @@ def detail(db: Session, rid: str, now: datetime) -> dict[str, Any] | None:
     reasons = rec.get("reasons", {})
     headline = rec.get("invalidation", {}).get("text", "")
     return {
-        **card(r, now),
+        **card(r, now, card_extras(db, [r]).get(r.id)),
         "headline": (reasons.get("technical") or reasons.get("fundamental") or [headline])[0],
         "reasons": reasons,
         "factors": factors(rec, _views_for(db, r), r.side),
