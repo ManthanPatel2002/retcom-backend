@@ -75,7 +75,7 @@ sudo cp /opt/retcom/backend/deploy/systemd/retcom-*.{service,timer} /etc/systemd
 This generates the DB, Redis and JWT secrets, the advisor DB password and the Web Push VAPID pair. It then asks for:
 - `PUBLIC_ORIGIN` (`https://app.<domain>`)
 - the four Angel One keys
-- optionally the Anthropic key (Ask; leave it empty to keep Ask off) and the BLS key
+- optionally the OpenRouter key (AI advisor; leave it empty for plain summaries) and the BLS key
 
 Backups: on your PC run `age-keygen -o ~/retcom-backup.key`. Keep that file safe and offline. Copy the printed public key
 (`age1…`) into `/opt/retcom/secrets/backup-recipient.txt` on the VM. The VM can only encrypt backups, not read them.

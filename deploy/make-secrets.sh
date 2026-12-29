@@ -30,7 +30,7 @@ if ! has "$P" VAPID_PRIVATE_KEY; then
   unset pem; echo "generated VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY"
 fi
 ask "$P" PUBLIC_ORIGIN "Public URL, e.g. https://app.example.com" 0 0
-ask "$P" ANTHROPIC_API_KEY "Anthropic API key for Ask Nakshatra (Enter = off)" 1 1
+ask "$P" OPENROUTER_API_KEY "OpenRouter API key for the AI advisor (Enter = off: plain summaries)" 1 1
 ask "$A" ANGEL_API_KEY "Angel One SmartAPI API key" 1 0
 ask "$A" ANGEL_CLIENT_CODE "Angel One client code" 1 0
 ask "$A" ANGEL_PIN "Angel One PIN" 1 0
