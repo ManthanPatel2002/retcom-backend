@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from retcom_market.advisor import db as adb
 from retcom_market.agents import lifecycle
+from retcom_market.agents import scoreboard as board
 from retcom_market.agents import service as asvc
 from retcom_market.agents.catalog import agent_for
 from sqlalchemy import select
@@ -85,6 +86,12 @@ def consensus(user: CurrentUser, db: SessionDep, run_id: RunId | None = None) ->
 @router.get("/agents/factory")
 def factory(user: CurrentUser, db: SessionDep) -> dict[str, Any]:
     return svc.factory(db, _now())
+
+
+@router.get("/agents/scoreboard")
+def scoreboard(user: CurrentUser, db: SessionDep) -> dict[str, Any]:
+    """Every strategy's backtest beside its paper result, and versions waiting for a decision."""
+    return board.board(db, _now())
 
 
 @router.get("/agents/{agent}")

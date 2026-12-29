@@ -53,6 +53,7 @@ def test_reads_need_auth(api: TestClient) -> None:
         "/api/v1/skills",
         "/api/v1/agents/technical-trader",
         "/api/v1/agents/leaderboard",
+        "/api/v1/agents/scoreboard",
     ):
         assert api.get(path).status_code == 401
 
@@ -177,3 +178,25 @@ def test_agent_book_routing() -> None:
     assert account_id(7, "swing_ft", "technical-trader") == "u7-ag-tc"
     assert account_id(7, "swing_ft") == "u7-auto-swing"
     assert set(AGENT_ACCOUNTS) == set(TRADERS)
+
+
+def test_scoreboard_shows_trials_and_only_an_admin_starts_them(api: TestClient) -> None:
+    sid = "tech_pullback"
+    make_user()
+    h = login(api)
+    with Session(get_engine()) as s, s.begin():
+        lifecycle.ensure_versions(s, REGISTRY[sid])
+    body = api.get("/api/v1/agents/scoreboard").json()
+    v = next(x for x in body["items"] if x["strategy_id"] == sid)["versions"][0]
+    assert (v["status"], v["light"], v["paper"]["closed"]) == ("candidate", "idle", 0)
+    assert body["loop"]["scans"]["daily"]["at"] is None
+    move = {"version": 1, "to": "paper", "note": "start a paper trial"}
+    url = f"/api/v1/agents/strategies/{sid}/promotion"
+    assert api.post(url, json=move, headers=h).status_code == 403
+    with get_engine().begin() as conn:
+        conn.execute(update(User).values(role="admin"))
+    assert api.post(url, json=move, headers=h).json()["status"] == "paper"
+    body = api.get("/api/v1/agents/scoreboard").json()
+    v = next(x for x in body["items"] if x["strategy_id"] == sid)["versions"][0]
+    assert (v["validation"], v["light"]) == ("unvalidated", "wait")
+    assert body["totals"]["strategies_on_paper"] == 1
