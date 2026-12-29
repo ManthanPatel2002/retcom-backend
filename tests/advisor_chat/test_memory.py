@@ -68,7 +68,7 @@ def _turn(
         ]
 
     events = asyncio.run(go())
-    msg, analysis = memory.save_turn(db, conv, req, state, "fake-model", NOW)
+    msg, analysis = memory.save_turn(db, conv, req, state, NOW)
     db.commit()
     return conv.id, msg, analysis, events
 
@@ -258,3 +258,11 @@ def test_limits(db: Session) -> None:
 def db() -> Any:
     with Session(get_engine()) as s:
         yield s
+
+
+def test_a_stopped_turn_is_saved_as_stopped(db: Session) -> None:
+    conv = memory.start(db, seed.user("alice@example.com"), None, "x", NOW)
+    state = orch.TurnState()
+    state.error_code = "cancelled"
+    msg, _ = memory.save_turn(db, conv, orch.TurnRequest("x", conv.id, "r", [], []), state, NOW)
+    assert (msg.status, msg.content) == ("error", memory.STOPPED)

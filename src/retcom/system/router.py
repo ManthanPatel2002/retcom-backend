@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from retcom.auth.deps import CurrentUser
 from retcom.config import get_settings
 from retcom.db import SessionDep
+from retcom.llm import chat_model, configured
 from retcom.system.health import feed_out, feed_state, market_now, market_out
 from retcom.trading.bridge import RedisDep
 
@@ -74,7 +75,7 @@ async def snapshot(db: Session, r: Any) -> dict[str, Any]:
         "trading_mode": settings.trading_mode,
         "advisor": advisor_status(db),
         "news": news_status(db),
-        "ask": {"configured": settings.anthropic_api_key is not None, "model": settings.ask_model},
+        "ai": {"provider": "openrouter", "configured": configured(), "model": chat_model()},
     }
 
 

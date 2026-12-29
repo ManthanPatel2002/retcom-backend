@@ -1,4 +1,5 @@
-"""``app.ask_log``: one row per Ask request for rate limits and the monthly USD budget.
+"""``app.ask_log`` (no longer written; kept so the table and its migration stay in step, see NOTES.md).
+One row per request of the old Ask feature.
 The question text is NOT stored (data minimisation); only its length and the token usage."""
 
 from __future__ import annotations

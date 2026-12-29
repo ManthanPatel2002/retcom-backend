@@ -22,6 +22,7 @@ from retcom_market.validation.models import Preferences
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from retcom.advisor_chat import privacy
 from retcom.advisor_chat.models import Analysis, Conversation, Feedback, Message, Preference
 from retcom.advisor_chat.orchestrator import TurnRequest, TurnState
 from retcom.auth.service import audit
@@ -93,7 +94,7 @@ def history(db: Session, conv: Conversation, turns: int = HISTORY_TURNS) -> list
         rows.pop(0)
     out: list[dict[str, Any]] = []
     for m in rows:
-        text = m.content if m.role == "user" else m.content[:ASSISTANT_CHARS]
+        text = m.content if m.role == "user" else privacy.clean_text(m.content[:ASSISTANT_CHARS])
         if out and out[-1]["role"] == m.role:  # keep strict user/assistant alternation
             out[-1]["content"][0]["text"] += "\n\n" + text
         else:
@@ -123,12 +124,15 @@ def add_user_message(db: Session, conv: Conversation, text: str, now: datetime) 
     return m
 
 
+STOPPED = "Stopped before the answer was finished."
+FAILED = "Something went wrong. Please try again."
+
+
 def save_turn(
     db: Session,
     conv: Conversation,
     req: TurnRequest,
     state: TurnState,
-    model: str | None,
     now: datetime,
 ) -> tuple[Message, Analysis | None]:
     """Store the answer (final text + usage) and, when data was used, the analysis record."""
@@ -184,18 +188,18 @@ def save_turn(
         )
         db.add(analysis)
     status = "error" if state.error_code else ("degraded" if state.synth.degraded else "ok")
-    u = state.usage
+    u, trace = state.usage, state.synth.llm_trace
     msg = Message(
         conversation_id=conv.id,
         user_id=conv.user_id,
         role="assistant",
-        content=state.final_text or "Something went wrong. Please try again.",
+        content=state.final_text or (STOPPED if state.error_code == "cancelled" else FAILED),
         created_at=now,
         status=status,
         intent=intent,
         verdict=state.agg.verdict if state.agg else None,
         analysis_id=analysis.id if analysis else None,
-        model=model,
+        model=str(trace[-1]["served_by"])[:64] if trace else None,  # the model that answered
         input_tokens=u.input_tokens,
         output_tokens=u.output_tokens,
         cache_read_tokens=u.cache_read_tokens,

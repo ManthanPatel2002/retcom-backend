@@ -62,11 +62,11 @@ def test_system_status_shape_without_secrets(api: TestClient, redis: FakeRedis) 
     r = api.get("/api/v1/system/status")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"market", "feed", "broker", "advisor", "news", "ask", "trading_mode"}
+    assert set(body) == {"market", "feed", "broker", "advisor", "news", "ai", "trading_mode"}
     assert body["broker"]["mode"] == "paper_only"
     assert body["trading_mode"] == "paper"
     assert body["advisor"] == {"available": True, "last_run": None}
-    assert "key" not in str(body["ask"]).lower().replace("configured", "")
+    assert "key" not in str(body["ai"]).lower().replace("configured", "")
     assert body["market"]["phase"] in {
         "weekend",
         "holiday",

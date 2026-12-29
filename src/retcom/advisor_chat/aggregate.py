@@ -18,6 +18,7 @@ from retcom_market.validation import contradictions as contra
 from retcom_market.validation.models import RANK
 
 from retcom.advisor_chat import events as ev
+from retcom.advisor_chat import privacy
 from retcom.advisor_chat.planner import AGENT_OF, Plan
 from retcom.advisor_chat.tools import ToolResult
 
@@ -207,6 +208,8 @@ def _cards(
             )
         elif s.tool == "review_portfolio":
             cards.append(ev.Card(kind="portfolio", title="Paper portfolio review", data=d))
+        elif s.tool == "get_paper_results":
+            cards.append(ev.Card(kind="portfolio", title="Paper accounts", data=d))
         elif s.tool in ("list_strategies", "strategy_attribution"):
             cards.append(ev.Card(kind="strategy", title="Strategies", data=d))
         elif s.tool == "get_recommendations":
@@ -318,13 +321,14 @@ def _special(plan: Plan, res: dict[str, ToolResult], verdict: str, reasons: list
 
 
 def data_pack(plan: Plan, res: dict[str, ToolResult], agg: Aggregate) -> dict[str, Any]:
-    """The JSON the model receives: evidence table, verdict, and each step's result."""
+    """The JSON the model receives: evidence table, verdict, and each step's result, without the
+    user's amounts (``privacy``)."""
     steps = []
     for s in plan.steps:
         r = res.get(s.id)
         if r is None:
             continue
-        d: Any = r.data
+        d: Any = privacy.for_model(s.tool, r.data)
         if len(json.dumps(d, default=str)) > STEP_DATA_MAX and isinstance(d, dict):
             d = {k: v for k, v in d.items() if k not in HEAVY_KEYS}
             if len(json.dumps(d, default=str)) > STEP_DATA_MAX:
@@ -348,7 +352,7 @@ def data_pack(plan: Plan, res: dict[str, ToolResult], agg: Aggregate) -> dict[st
         "symbols": plan.symbols,
         "horizon": plan.horizon,
         "verdict": agg.verdict,
-        "verdict_reasons": agg.reasons,
+        "verdict_reasons": [privacy.clean_text(x) for x in agg.reasons],
         "contradictions": agg.contradictions,
         "notices": agg.notices,
         "evidence": [c.model_dump(exclude={"url"}) for c in agg.evidence.by_ref.values()],

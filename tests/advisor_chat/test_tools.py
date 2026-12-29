@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from retcom_market.llm.openrouter import strict_schema
 from retcom_market.rag.models import Evidence, SearchQuery, SearchResult
 from retcom_market.specialists.loaders import option_chain
 from sqlalchemy.orm import Session
@@ -18,12 +19,12 @@ from sqlalchemy.orm import Session
 from retcom.advisor_chat import tools
 from retcom.advisor_chat.tools import base
 from retcom.db import get_engine
-from retcom.llm.schema import strict_schema
 from tests.advisor_chat import seed
 from tests.v1.conftest import FakeRedis
 
 TOOLS_DIR = Path(tools.__file__).parent
 EXPECTED = {
+    "get_idea",
     "resolve_symbol",
     "get_company_profile",
     "get_quote",

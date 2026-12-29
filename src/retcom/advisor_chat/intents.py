@@ -474,6 +474,34 @@ def apply_guess(res: IntentResult, guess: IntentGuess, lookup: Lookup) -> Intent
     )
 
 
+@dataclass(frozen=True)
+class Idea:
+    """The published idea the user has open while asking (resolved on the server)."""
+
+    id: str
+    symbol: str
+    horizon: Horizon | None
+
+
+_HORIZON_STATED = re.compile(r"\b(intraday|swing|long[- ]term|positional|years?)\b", re.IGNORECASE)
+
+
+def about_idea(res: IntentResult, text: str, idea: Idea) -> IntentResult:
+    """Read the message as a question about the open idea unless it says otherwise: its symbol is
+    used when none is named, its horizon when none is stated. Refusals stay refusals."""
+    if res.intent in ("out_of_scope", "preference_update"):
+        return res
+    stocks = [s for s in res.symbols if s not in INDEXES.values()]
+    symbols = res.symbols if stocks and res.intent != "compare" else [idea.symbol, *res.symbols]
+    return IntentResult(
+        intent="follow_up" if res.source == "default" and not stocks else res.intent,
+        symbols=list(dict.fromkeys(symbols)),
+        horizon=res.horizon if _HORIZON_STATED.search(text) else idea.horizon or res.horizon,
+        source="rules",
+        reason="open idea",
+    )
+
+
 def is_lifecycle_request(text: str) -> bool:
     """Asks the chat to approve, promote, retire or roll back a strategy (always refused)."""
     return bool(_P["lifecycle_change"].search(text))

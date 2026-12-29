@@ -21,11 +21,12 @@ from typing import Any
 from retcom_market.validation import grounding, text_guard
 from sqlalchemy.orm import Session
 
-from retcom.advisor_chat import aggregate
+from retcom.advisor_chat import aggregate, privacy
 from retcom.advisor_chat import events as ev
 from retcom.advisor_chat.aggregate import Aggregate
 from retcom.advisor_chat.planner import Plan
 from retcom.advisor_chat.tools import ToolContext, ToolResult, execute, specs
+from retcom.advisor_chat.tools.common import inr
 from retcom.llm.provider import LLMError, LLMProvider
 from retcom.llm.types import Effort, TextDelta, ToolOutcome, Transcript, TurnResult, Usage
 
@@ -52,6 +53,8 @@ Verdict:
 - The verdict in <turn_data> is final; you cannot change it. Explain it in one line.
 - Give entry, stop or target levels only when a trade plan is in the data and the verdict is \
 "ok" or "conditional"; for "conditional", state each condition.
+- When get_idea is in the data, the user has that published paper idea open. You may repeat its \
+published entry, stop and targets; always name the stop and what would invalidate it.
 - Surface contradictions between specialists plainly; do not average them away.
 
 Language:
@@ -59,6 +62,8 @@ Language:
 now. Describe a plan as research: what would confirm it and what would invalidate it.
 - A ranking or confidence score is not a probability of profit. A research shortlist is not a \
 forecast; never say a stock will become a multibagger.
+- Account balances, P&L and position sizes are withheld from you; the app shows them on cards. \
+Never guess them.
 - Orders here are paper only. Never tell the user to place a real order.
 
 Tools: call a tool only when <turn_data> lacks what the question needs. A refused tool is not \
@@ -168,7 +173,7 @@ def user_message(pack: dict[str, Any], question: str) -> str:
     return f"<turn_data>\n{data}\n</turn_data>\n<question>\n{question}\n</question>"
 
 
-def _outcome(call_id: str, r: ToolResult, ids: list[str]) -> ToolOutcome:
+def _outcome(call_id: str, r: ToolResult, ids: list[str], data: dict[str, Any]) -> ToolOutcome:
     if not r.ok:
         return ToolOutcome(call_id, json.dumps({"ok": False, "error": r.message}), is_error=True)
     body: dict[str, Any] = {
@@ -177,11 +182,11 @@ def _outcome(call_id: str, r: ToolResult, ids: list[str]) -> ToolOutcome:
         "as_of": r.as_of.isoformat() if r.as_of else None,
         "stale": r.stale,
         "missing": r.missing,
-        "data": r.data,
+        "data": data,
     }
     s = json.dumps(body, default=str, ensure_ascii=False)
     if len(s) > aggregate.STEP_DATA_MAX:
-        body["data"] = {k: v for k, v in r.data.items() if k not in aggregate.HEAVY_KEYS}
+        body["data"] = {k: v for k, v in data.items() if k not in aggregate.HEAVY_KEYS}
         s = json.dumps(body, default=str, ensure_ascii=False)[: aggregate.STEP_DATA_MAX * 2]
     return ToolOutcome(call_id, s)
 
@@ -205,13 +210,18 @@ async def run(
     allowed = grounding.allowed_numbers([pack, question])
     tr = Transcript(messages=list(history))
     tr.user_text(user_message(pack, question))
-    tools = specs(ctx.role)
+    tools = specs(ctx.role, plan.llm_tools)
     last = ""
-    for _ in range(max_iterations):
+    for i in range(max_iterations):
         filt = StreamFilter(allowed, agg.evidence.ids)
         turn: TurnResult | None = None
         async for item in provider.stream_turn(
-            system=SYSTEM, messages=tr.messages, tools=tools, effort=effort, max_tokens=max_tokens
+            system=SYSTEM,
+            messages=tr.messages,
+            tools=tools,
+            effort=effort,
+            max_tokens=max_tokens,
+            allow_tools=i < max_iterations - 1,  # the last request must write the answer
         ):
             if isinstance(item, TextDelta):
                 piece = filt.feed(item.text)
@@ -266,9 +276,10 @@ async def run(
             with Session(ctx.db.get_bind()) as db:
                 r = await execute(call.name, call.input, replace(ctx, db=db))
             ids = aggregate.register(call.name, r, agg.evidence)
+            data = privacy.for_model(r.tool, r.data)
             if r.ok:
-                allowed |= grounding.allowed_numbers([r.data, r.missing])
-            outcomes.append(_outcome(call.id, r, ids))
+                allowed |= grounding.allowed_numbers([data, r.missing])
+            outcomes.append(_outcome(call.id, r, ids, data))
         tr.tool_results(outcomes)
     else:
         out.notices.append("The advisor reached its step limit for this turn.")
@@ -285,6 +296,7 @@ async def run(
                 tools=tools,
                 effort=effort,
                 max_tokens=max_tokens,
+                allow_tools=False,
             ):
                 if isinstance(item, TurnResult):
                     fixed = item
@@ -327,6 +339,13 @@ def fallback_text(plan: Plan, agg: Aggregate, results: dict[str, ToolResult]) ->
                 f"- {s.label}: view {sr.view.bias.value}" + (f" [{ids[0]}]" if ids else "")
             )
             lines += _fact_lines(sr, ids)
+        elif s.tool == "get_idea":
+            i = r.data["idea"]
+            targets = ", ".join(inr(t["price"]) for t in i.get("targets") or []) or "none"
+            lines.append(
+                f"- {i['symbol']} idea: entry {inr(i['entry'])}, stop {inr(i['stop_loss'])}, "
+                f"targets {targets}" + (f" [{ids[0]}]" if ids else "")
+            )
         elif s.tool in ("search_knowledge", "search_documents"):
             for it, cid in list(zip(r.data.get("results", []), ids, strict=False))[:3]:
                 lines.append(f"- {it.get('title') or it.get('heading')} [{cid}]")

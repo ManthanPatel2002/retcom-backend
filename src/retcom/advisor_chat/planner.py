@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from retcom.advisor_chat.intents import INDEXES, INTENTS, IntentResult
+from retcom.advisor_chat.intents import INDEXES, INTENTS, Idea, IntentResult
 from retcom.advisor_chat.tools import REGISTRY
 
 ArgValue = str | int | bool
@@ -163,9 +163,11 @@ def build(
     text: str,
     context_symbols: list[str] | None = None,
     cfg: RoutingCfg | None = None,
+    idea: Idea | None = None,
 ) -> Plan:
     """The plan for one turn. ``context_symbols`` (from the conversation) are used for follow-ups
-    when the message names none. Stocks only for stock tools; indexes only for options."""
+    when the message names none. Stocks only for stock tools; indexes only for options. An open
+    ``idea`` is always read first, with its company's news."""
     cfg = cfg or load()
     ic = cfg.intent[res.intent]
     symbols = res.symbols or (context_symbols or [] if res.intent == "follow_up" else [])
@@ -173,7 +175,15 @@ def build(
     stocks = [s for s in symbols if s not in INDEXES.values()]
     plan = Plan(res.intent, symbols, res.horizon, [], llm_tools=frozenset(ic.llm_tools))
     n = 0
-    for s in ic.steps:
+    wanted = list(ic.steps)
+    if idea is not None:
+        n = 1
+        plan.steps.append(
+            Step("s1", "get_idea", {"rec_id": idea.id}, "tool", f"selected idea · {idea.symbol}")
+        )
+        if idea.symbol in stocks and all(s.tool != "get_news" for s in wanted):
+            wanted.append(StepCfg(tool="get_news", per_symbol=True))
+    for s in wanted:
         if s.from_ is not None:
             plan.pending.append(s)
             continue

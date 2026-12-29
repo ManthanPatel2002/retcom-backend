@@ -8,9 +8,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
 from retcom.llm.fake import FakeProvider, FakeTurn
-from retcom.llm.pricing import Price, cost_usd
-from retcom.llm.provider import LLMError, capabilities_of
-from retcom.llm.schema import strict_schema
+from retcom.llm.provider import LLMError
 from retcom.llm.types import TextDelta, ToolOutcome, ToolSpec, Transcript, TurnResult, Usage
 
 
@@ -40,61 +38,27 @@ def _walk(node: Any) -> list[dict[str, Any]]:
     return out
 
 
-def test_strict_schema_objects_closed_and_all_required() -> None:
-    s = strict_schema(Args)
-    assert s["additionalProperties"] is False
-    assert set(s["required"]) == {"symbol", "kind", "limit", "items"}
-    inner = s["$defs"]["Inner"]
-    assert inner["additionalProperties"] is False
-    assert set(inner["properties"]) == {"title", "n"}  # property named "title" kept
-    assert set(inner["required"]) == {"title", "n"}
-
-
-def test_strict_schema_drops_unsupported_keywords() -> None:
-    s = strict_schema(Args)
-    banned = {"minLength", "maxLength", "minimum", "maximum", "pattern", "default", "maxItems"}
-    for node in _walk(s):
-        keys = set(node) - {"properties", "$defs"}
-        # keyword positions only: property maps are checked separately above
-        if "type" in node or "anyOf" in node or "$ref" in node:
-            assert not (keys & banned), node
-    assert s["properties"]["kind"]["enum"] == ["a", "b"]
-
-
-def test_tool_spec_to_api() -> None:
+def test_tool_spec_is_a_strict_function() -> None:
     api = ToolSpec("get_x", "Get x.", Args).to_api()
-    assert api["strict"] is True and api["eager_input_streaming"] is True
-    assert api["input_schema"]["additionalProperties"] is False
+    fn = api["function"]
+    assert api["type"] == "function" and fn["name"] == "get_x" and fn["strict"] is True
+    p = fn["parameters"]
+    assert p["additionalProperties"] is False
+    assert set(p["required"]) == {"symbol", "kind", "limit", "items"}
+    assert p["properties"]["kind"]["enum"] == ["a", "b"]
+    inner = p["properties"]["items"]["items"]  # inlined: not every provider follows $ref
+    assert inner["additionalProperties"] is False and set(inner["properties"]) == {"title", "n"}
+    banned = {"minLength", "maxLength", "minimum", "maximum", "pattern", "default", "maxItems"}
+    for node in _walk(p):
+        if "type" in node or "anyOf" in node:  # keyword positions, not property names
+            assert not ((set(node) - {"properties"}) & banned), node
 
 
-def test_cost_usd_known_answer_and_rounding() -> None:
-    p = Price(Decimal(4), Decimal(20), Decimal("0.20"), Decimal(5))
-    u = Usage(
-        input_tokens=10_000, output_tokens=1_000, cache_read_tokens=50_000, cache_write_tokens=2_000
-    )
-    # 0.04 + 0.02 + 0.01 + 0.01
-    assert cost_usd(p, u) == Decimal("0.080000")
-    assert cost_usd(p, Usage()) == Decimal("0.000000")
-    assert cost_usd(p, Usage(input_tokens=1)) == Decimal("0.000004")
-    assert cost_usd(
-        Price(Decimal("0.1"), Decimal(0), Decimal(0), Decimal(0)), Usage(input_tokens=5)
-    ) == Decimal("0.000001")  # 0.0000005 rounds half up
-
-
-def test_cost_usd_rejects_negative() -> None:
-    p = Price(Decimal(4), Decimal(20), Decimal("0.20"), Decimal(5))
-    with pytest.raises(ValueError):
-        cost_usd(p, Usage(input_tokens=-1))
-    with pytest.raises(ValueError):
-        Price(Decimal(-1), Decimal(0), Decimal(0), Decimal(0))
-
-
-def test_capabilities_longest_prefix() -> None:
-    assert capabilities_of("claude-opus-5-5").server_fallback is True
-    assert capabilities_of("claude-sonnet-5-5").server_fallback is True
-    assert capabilities_of("claude-sonnet-5").server_fallback is False
-    unknown = capabilities_of("some-other-model")
-    assert unknown.strict_tools is False and unknown.max_context_tokens == 200_000
+def test_usage_adds_tokens_and_cost() -> None:
+    u = Usage(input_tokens=1, output_tokens=2, cache_read_tokens=3, cost_usd=Decimal("0.01"))
+    u.add(Usage(input_tokens=10, output_tokens=20, cache_read_tokens=30, cost_usd=Decimal("0.02")))
+    assert (u.input_tokens, u.output_tokens, u.cache_read_tokens) == (11, 22, 33)
+    assert u.cost_usd == Decimal("0.03")
 
 
 def test_transcript_tool_results_in_one_message() -> None:

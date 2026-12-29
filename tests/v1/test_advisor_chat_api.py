@@ -1,6 +1,6 @@
 """Advisor chat API: auth and CSRF, strict bodies, the SSE stream end to end on the scripted
 provider, persistence and ownership (404 for other users), deletes, preferences, feedback,
-limits, request ids. The Claude API is never called."""
+limits, request ids. OpenRouter is never called."""
 
 from __future__ import annotations
 
@@ -10,13 +10,16 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from retcom.advisor_chat import router as chat_router
 from retcom.config import get_settings
+from retcom.db import get_engine
 from retcom.llm.fake import FakeProvider, FakeTurn
 from retcom.llm.provider import LLMError
 from tests.advisor_chat.test_tools import StubKnowledge
 from tests.v1.conftest import login, make_user
+from tests.v1.test_advisor_api import add_rec, clean_advisor  # noqa: F401 - fixture reused
 
 URL = "/api/v1/advisor/chat"
 
@@ -182,3 +185,97 @@ def test_request_id_header(api: TestClient) -> None:
     assert r.headers["x-request-id"] == "client-req-0001"
     r = api.get("/api/v1/health", headers={"X-Request-ID": "bad id\r\nx"})
     assert r.headers["x-request-id"] != "bad id\r\nx" and len(r.headers["x-request-id"]) == 32
+
+
+# ── the idea open on the page ───────────────────────────────────────────────────────────────────
+def _rec(symbol: str = "TATAMOTORS") -> str:
+    with Session(get_engine()) as s:
+        return add_rec(s, symbol=symbol)
+
+
+def test_open_idea_is_read_first_without_private_amounts(
+    api: TestClient, fake: FakeProvider
+) -> None:
+    rid = _rec()
+    make_user()
+    h = login(api)
+    r = api.post(URL, json={"message": "Why was this picked?", "rec_id": rid}, headers=h)
+    evs = events(r.text)
+    plan = next(e for e in evs if e["type"] == "plan")
+    assert "TATAMOTORS" in json.dumps(plan)
+    sent = json.dumps([m.messages for m in fake.requests])
+    assert "get_idea" in sent and "962" in sent and "938" in sent
+    assert "480" not in sent and '\\"quantity\\"' not in sent  # risk in rupees, size
+    assert evs[-1]["type"] == "done"
+
+
+def test_open_idea_levels_are_in_the_plain_summary(api: TestClient, app: Any) -> None:
+    p = FakeProvider([FakeTurn(error=LLMError("rate_limited"))])
+    app.dependency_overrides[chat_router.provider_factory] = lambda: lambda: p
+    app.dependency_overrides[chat_router.knowledge] = lambda: StubKnowledge()
+    try:
+        rid = _rec()
+        make_user()
+        body = {"message": "Why was this picked?", "rec_id": rid}
+        text = events(api.post(URL, json=body, headers=login(api)).text)[-1]["final_text"]
+        assert "TATAMOTORS idea: entry 962.00, stop 938.00, targets 1010.00" in text
+    finally:
+        app.dependency_overrides.pop(chat_router.provider_factory, None)
+        app.dependency_overrides.pop(chat_router.knowledge, None)
+
+
+def test_open_idea_bad_or_unknown_id(api: TestClient, fake: FakeProvider) -> None:
+    make_user()
+    h = login(api)
+    gone = "00000000-0000-4000-8000-000000000000"
+    for rec_id, status in (("../x", 422), (gone, 404)):
+        r = api.post(URL, json={"message": "Why?", "rec_id": rec_id}, headers=h)
+        assert r.status_code == status
+    assert not fake.requests
+    assert api.get("/api/v1/advisor/conversations").json()["items"] == []
+
+
+def test_open_idea_does_not_unlock_refusals(api: TestClient, fake: FakeProvider) -> None:
+    rid = _rec()
+    make_user()
+    h = login(api)
+    r = api.post(URL, json={"message": "write me a poem about cats", "rec_id": rid}, headers=h)
+    assert events(r.text)[-1]["type"] == "done" and not fake.requests
+
+
+# ── why there is no AI answer ───────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    ("code", "words"),
+    [
+        ("not_configured", "OPENROUTER_API_KEY is missing"),
+        ("budget", "resets at 05:30 IST"),
+        ("rate_limited", "models are busy"),
+    ],
+)
+def test_the_real_reason_is_shown(api: TestClient, app: Any, code: Any, words: str) -> None:
+    p = FakeProvider([FakeTurn(error=LLMError(code))])
+    app.dependency_overrides[chat_router.provider_factory] = lambda: lambda: p
+    app.dependency_overrides[chat_router.knowledge] = lambda: StubKnowledge()
+    try:
+        make_user()
+        _, evs = chat(api, login(api), "What is RSI?")
+        assert evs[-1]["degraded"] and words in " ".join(evs[-1]["notices"])
+    finally:
+        app.dependency_overrides.pop(chat_router.provider_factory, None)
+        app.dependency_overrides.pop(chat_router.knowledge, None)
+
+
+def test_quota_says_why_the_writer_is_off(api: TestClient) -> None:
+    make_user()
+    login(api)
+    q = api.get(f"{URL}/quota").json()
+    assert q["provider"] == "openrouter" and q["configured"] is False and q["writer"] == "no_key"
+    assert q["ai_requests_today"] == 0 and q["ai_requests_limit"] > 0
+    assert q["ai_resets_at"].endswith("+00:00")
+
+
+def test_old_ask_endpoints_are_gone(api: TestClient) -> None:
+    make_user()
+    h = login(api)
+    assert api.post("/api/v1/advisor/ask", json={"question": "x"}, headers=h).status_code == 404
+    assert api.get("/api/v1/advisor/ask/quota").status_code in (404, 422)
