@@ -19,17 +19,21 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from retcom_market.advisor import db as adb
+from retcom_market.llm.router import chat_budget
 from sqlalchemy.orm import Session
 
+from retcom.advisor_api.service import style_of
 from retcom.advisor_chat import events as ev
 from retcom.advisor_chat import memory, ops, orchestrator
-from retcom.advisor_chat.intents import INTENTS
+from retcom.advisor_chat.intents import INTENTS, Horizon, Idea
 from retcom.advisor_chat.models import Conversation
 from retcom.advisor_chat.tools import ToolContext, specs
+from retcom.advisor_chat.tools.strategies import REC_ID
 from retcom.auth.deps import CurrentUser
 from retcom.config import Settings, get_settings
 from retcom.db import SessionDep
-from retcom.llm import advisor_provider
+from retcom.llm import advisor_provider, chat_model, configured
 from retcom.llm.provider import LLMProvider
 from retcom.request_id import pick
 from retcom.trading.bridge import RedisDep
@@ -82,8 +86,8 @@ def clock() -> datetime:
 NowDep = Annotated[datetime, Depends(clock)]
 
 
-def provider_factory(settings: SettingsDep) -> Callable[[], LLMProvider]:
-    return lambda: ops.GuardedProvider(advisor_provider(settings))
+def provider_factory() -> Callable[[], LLMProvider]:
+    return lambda: ops.GuardedProvider(advisor_provider())
 
 
 @lru_cache(maxsize=1)
@@ -114,6 +118,7 @@ class _In(BaseModel):
 class ChatIn(_In):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: ConvId | None = None
+    rec_id: str | None = Field(default=None, pattern=REC_ID)  # the idea open on the page
 
 
 class FeedbackIn(_In):
@@ -139,6 +144,20 @@ def _conv(c: Conversation) -> dict[str, Any]:
     }
 
 
+def _idea(db: Session, rec_id: str | None) -> Idea | None:
+    if rec_id is None:
+        return None
+    r = db.get(adb.Recommendation, rec_id)
+    if r is None:
+        raise HTTPException(404, "Idea not found.")
+    horizons: dict[str, Horizon] = {
+        "intraday": "intraday",
+        "swing": "swing",
+        "long_term": "long_term",
+    }
+    return Idea(r.id, r.symbol, horizons.get(style_of(r)))
+
+
 # ── chat ────────────────────────────────────────────────────────────────────────────────────────
 @router.post("/chat")
 async def chat(
@@ -153,6 +172,7 @@ async def chat(
     now: NowDep,
 ) -> StreamingResponse:
     rid = getattr(request.state, "request_id", None) or pick(None)
+    idea = _idea(db, body.rec_id)
     try:
         await memory.check_limits(db, r, settings, user.id, now)
         conv = memory.start(db, user.id, body.conversation_id, body.message, now)
@@ -178,7 +198,7 @@ async def chat(
         t0 = time.monotonic()
         degraded = False
         state = orchestrator.TurnState()
-        req = orchestrator.TurnRequest(body.message, conv_id, rid, hist, active)
+        req = orchestrator.TurnRequest(body.message, conv_id, rid, hist, active, idea)
         saved = False
         with Session(bind) as s:
             ctx = ToolContext(
@@ -204,7 +224,7 @@ async def chat(
                     c = s.get(Conversation, conv_id)
                     if c is None:  # deleted while answering
                         return None, None
-                    msg, an = memory.save_turn(s, c, req, state, settings.advisor_model, now)
+                    msg, an = memory.save_turn(s, c, req, state, now)
                     s.commit()
                     return str(msg.id), an.id if an else None
                 except Exception as e:  # noqa: BLE001 - never break the stream on a save error
@@ -283,7 +303,7 @@ async def health(
         redis_ok = bool(await r.ping())
     except Exception:  # noqa: BLE001 - report, never crash the health check
         redis_ok = False
-    return ops.readiness(db, settings, kb, redis_ok)
+    return ops.readiness(db, kb, redis_ok)
 
 
 @router.get("/metrics")
@@ -299,10 +319,23 @@ def chat_quota(
     user: CurrentUser, db: SessionDep, settings: SettingsDep, now: NowDep
 ) -> dict[str, Any]:
     q = memory.quota(db, settings, user.id, now)
-    key = settings.anthropic_api_key
+    ai = chat_budget(db, now)
+    ready = configured()
     return {
-        "configured": key is not None and bool(key.get_secret_value()),
-        "model": settings.advisor_model,
+        "configured": ready,
+        "provider": "openrouter",
+        "model": chat_model(),
+        # why the next answer would be a plain summary, if it would
+        "writer": "no_key"
+        if not ready
+        else "limit"
+        if ai.left == 0
+        else "busy"
+        if ops.LLM_BREAKER.blocked
+        else "ready",
+        "ai_requests_today": ai.used,
+        "ai_requests_limit": ai.limit,
+        "ai_resets_at": ai.resets_at.isoformat(),
         "used_today": q.used_today,
         "daily_limit": q.daily_limit,
         "budget_left": q.budget_left,
@@ -310,13 +343,13 @@ def chat_quota(
 
 
 @router.get("/agents")
-def agents(user: CurrentUser, settings: SettingsDep) -> dict[str, Any]:
+def agents(user: CurrentUser) -> dict[str, Any]:
     """What the chat can use: specialists, tools for this role, intents (no secrets)."""
     return {
         "specialists": list(SPECIALISTS),
         "tools": [{"name": t.name, "description": t.description} for t in specs(user.role)],
         "intents": list(INTENTS),
-        "model": settings.advisor_model,
+        "model": chat_model(),
         "note": "One advisor model writes the answer; the specialists are deterministic code.",
     }
 

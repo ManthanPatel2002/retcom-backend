@@ -17,7 +17,6 @@ dependencies = [
     "pyjwt==2.15.1",
     "redis==8.2.0",
     "anyio>=4.4",  # WebSocket task group (also a FastAPI dependency)
-    "anthropic==2.17.0",  # Ask Nakshatra (D4): backend-only Claude API calls, no tools
 ]
 
 [project.optional-dependencies]
@@ -37,7 +36,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-markers = ["llm_eval: opt-in evaluation against the live model (costs money; needs the owner's OK)"]
+markers = ["llm_eval: opt-in evaluation against the live model (uses OpenRouter requests; needs the owner's OK)"]
 
 [tool.ruff]
 line-length = 100

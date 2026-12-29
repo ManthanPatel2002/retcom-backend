@@ -239,7 +239,7 @@ def test_no_model_gives_a_plain_summary(db: Session) -> None:
     seed.market()
     events, _state = turn("Analyze TESTCO", ctx(db), None)
     d = done(events)
-    assert d.degraded and "not configured" in " ".join(d.notices)
+    assert d.degraded and "OPENROUTER_API_KEY is missing" in " ".join(d.notices)
     assert "technical" in d.final_text and "not personalised investment advice" in d.final_text
     assert "validation" in kinds(events)
 

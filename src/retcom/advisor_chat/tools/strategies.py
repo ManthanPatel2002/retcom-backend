@@ -7,6 +7,7 @@ the app, by the user)."""
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import Field
@@ -272,6 +273,7 @@ class RecsIn(ToolInput):
     limit: Annotated[int, Field(ge=1, le=10)] = 5
 
 
+REC_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 REC_KEYS = (
     "id",
     "created_at",
@@ -336,6 +338,69 @@ register(
         "pipeline (already risk-checked), optionally by style.",
         RecsIn,
         get_recommendations,
+    )
+)
+
+
+class IdeaIn(ToolInput):
+    rec_id: Annotated[str, Field(pattern=REC_ID)]
+
+
+IDEA_KEYS = (
+    *REC_KEYS,
+    "timeframe",
+    "sector",
+    "agent",
+    "book",
+    "quantity",
+    "risk_inr",
+    "risk_pct",
+    "headline",
+    "evidence_note",
+    "reasons",
+    "factors",
+    "risk_check",
+    "invalidation",
+    "news_check",
+    "events_in_window",
+    "missing_inputs",
+    "data_quality",
+)
+
+
+async def get_idea(a: IdeaIn, ctx: ToolContext) -> ToolResult:
+    """One published idea as its detail page shows it, with today's risk, regime and 30-day results."""
+    from retcom.advisor_api import service as adv
+
+    d = adv.detail(ctx.db, a.rec_id, ctx.now)
+    if d is None:
+        raise ToolError("not_found", "This idea does not exist any more.")
+    return ToolResult(
+        tool="get_idea",
+        ok=True,
+        as_of=datetime.fromisoformat(d["created_at"]),
+        stale=not d["live"],
+        sources=[f"rec:{a.rec_id}"],
+        missing=list(d["missing_inputs"]),
+        data={
+            "idea": {k: d.get(k) for k in IDEA_KEYS}
+            | {"outcome_r": (d.get("outcome") or {}).get("r_multiple")},
+            "risk_today": adv.risk_today(ctx.db, ctx.now),
+            "regime": adv.regime(ctx.db),
+            "paper_30d": adv.performance(ctx.db, ctx.now, 30)["overall"],
+            "note": "Published levels of a paper idea. Confidence is a ranking score, not a "
+            "probability of profit.",
+        },
+    )
+
+
+register(
+    Tool(
+        "get_idea",
+        "One published paper idea by its id: levels, reasons, agent factors, risk check, plus "
+        "today's risk use, the regime and 30-day paper results.",
+        IdeaIn,
+        get_idea,
     )
 )
 

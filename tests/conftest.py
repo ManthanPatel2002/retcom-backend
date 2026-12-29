@@ -32,6 +32,7 @@ os.environ["DATABASE_URL"] = TEST_DB_URL
 # Test-only signing key (random per run) and plain-http cookies for the TestClient.
 os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["OPENROUTER_API_KEY"] = ""  # never the real key from stock-market/.env
 
 from retcom.config import get_settings
 from retcom.db import get_engine

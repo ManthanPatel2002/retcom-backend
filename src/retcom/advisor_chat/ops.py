@@ -19,8 +19,9 @@ from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from retcom.advisor_chat.models import Conversation
+from retcom.llm import chat_model, configured
 from retcom.llm.provider import LLMError, LLMProvider, M
-from retcom.llm.types import Capabilities, Effort, StreamEvent, ToolSpec, Usage
+from retcom.llm.types import Effort, StreamEvent, ToolSpec, Usage
 
 log = logging.getLogger("retcom.advisor_chat")
 State = Literal["closed", "open", "half_open"]
@@ -56,6 +57,12 @@ class Breaker:
                 self.state = "half_open"
                 return True
             return self.state != "open"
+
+    @property
+    def blocked(self) -> bool:
+        """Calls are being skipped now (``state`` stays "open" until the next call tries again)."""
+        with self._lock:
+            return self.state == "open" and self._clock() - self.opened_at < self.cooldown_s
 
     def success(self) -> None:
         with self._lock:
@@ -107,10 +114,6 @@ class GuardedProvider:
     def model(self) -> str:
         return self.inner.model
 
-    @property
-    def capabilities(self) -> Capabilities:
-        return self.inner.capabilities
-
     def _check(self) -> None:
         if not self.breaker.allow():
             raise LLMError("overloaded", "circuit open")
@@ -127,11 +130,17 @@ class GuardedProvider:
         tools: Sequence[ToolSpec],
         effort: Effort,
         max_tokens: int,
+        allow_tools: bool = True,
     ) -> AsyncIterator[StreamEvent]:
         self._check()
         try:
             async for x in self.inner.stream_turn(
-                system=system, messages=messages, tools=tools, effort=effort, max_tokens=max_tokens
+                system=system,
+                messages=messages,
+                tools=tools,
+                effort=effort,
+                max_tokens=max_tokens,
+                allow_tools=allow_tools,
             ):
                 yield x
         except LLMError as e:
@@ -248,7 +257,7 @@ def _qdrant_auth() -> bool | None:
         return None
 
 
-def readiness(db: Session, settings: Any, knowledge: Any, redis_ok: bool) -> dict[str, Any]:
+def readiness(db: Session, knowledge: Any, redis_ok: bool) -> dict[str, Any]:
     """What the chat needs, each with ok/why. ``ready`` is false only for hard dependencies
     (database, chat tables, Redis); without the model or Qdrant the chat answers with less."""
     checks: dict[str, dict[str, Any]] = {}
@@ -269,13 +278,12 @@ def readiness(db: Session, settings: Any, knowledge: Any, redis_ok: bool) -> dic
         "ok": redis_ok,
         "why": None if redis_ok else "no new turns (rate limits need Redis); no live quotes",
     }
-    key = settings.anthropic_api_key
-    has_key = key is not None and bool(key.get_secret_value())
+    has_key = configured()
     checks["model"] = {
-        "ok": has_key and LLM_BREAKER.state != "open",
-        "model": settings.advisor_model,
+        "ok": has_key and not LLM_BREAKER.blocked,
+        "model": chat_model(),
         "why": None
-        if has_key and LLM_BREAKER.state != "open"
+        if has_key and not LLM_BREAKER.blocked
         else ("no API key: plain summaries only" if not has_key else "circuit open"),
     }
     kb_ok = knowledge is not None and KNOWLEDGE_BREAKER.state != "open"

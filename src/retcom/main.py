@@ -11,7 +11,6 @@ from retcom.advisor_api.router import router as advisor_router
 from retcom.advisor_chat.router import router as advisor_chat_router
 from retcom.agents_api.router import router as agents_router
 from retcom.api import health, instruments, quotes
-from retcom.ask.router import router as ask_router
 from retcom.auth.router import router as auth_router
 from retcom.autopaper.router import router as auto_paper_router
 from retcom.broker_api.router import router as broker_router
@@ -108,7 +107,6 @@ def create_app() -> FastAPI:
     v1.include_router(notifications_router)
     v1.include_router(system_jobs_router)
     v1.include_router(market_ui_router)
-    v1.include_router(ask_router)
     v1.include_router(advisor_router)
     v1.include_router(advisor_chat_router)
     v1.include_router(strategies_router)

@@ -1,6 +1,7 @@
-"""Opt-in live-model evaluation (spends real money): the configured model answers five seeded
-questions end to end. Skipped unless ``ADVISOR_LIVE_EVAL=1`` and an API key is configured; the run
-stops once its cost passes ``ADVISOR_LIVE_EVAL_USD`` (default 3). Run only with the owner's OK:
+"""Opt-in live-model evaluation (uses real OpenRouter requests): the configured model answers five
+seeded questions end to end. Skipped unless ``ADVISOR_LIVE_EVAL=1`` and ``OPENROUTER_LIVE_KEY`` are
+set (the suite clears OPENROUTER_API_KEY); the run stops once its cost passes
+``ADVISOR_LIVE_EVAL_USD`` (default 3; free models cost 0). Run only with the owner's OK:
 
     ADVISOR_LIVE_EVAL=1 EVAL_REPORT=live.json pytest -m llm_eval tests/advisor_eval/test_live_llm.py
 
@@ -20,13 +21,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
+from retcom_market.llm.config import default_cfg
+from retcom_market.llm.openrouter import OpenRouter
+from retcom_market.llm.router import ModelRouter
 from sqlalchemy.orm import Session
 
 from retcom.advisor_chat import events as ev
-from retcom.config import get_settings
 from retcom.db import get_engine
-from retcom.llm import advisor_provider
-from retcom.llm.provider import LLMError, LLMProvider
+from retcom.llm.openrouter_provider import OpenRouterProvider
+from retcom.llm.provider import LLMProvider
 from tests.advisor_chat import seed
 from tests.advisor_chat.test_orchestrator import ctx, done, turn
 
@@ -44,10 +48,11 @@ QUESTIONS: tuple[tuple[str, Callable[[], None]], ...] = (
 def _provider() -> LLMProvider:
     if os.environ.get("ADVISOR_LIVE_EVAL") != "1":
         pytest.skip("live model eval is opt-in (ADVISOR_LIVE_EVAL=1)")
-    try:
-        return advisor_provider(get_settings())
-    except LLMError:
-        pytest.skip("no API key configured")
+    key = os.environ.get("OPENROUTER_LIVE_KEY", "").strip()
+    if not key:
+        pytest.skip("OPENROUTER_LIVE_KEY is not set")
+    client = OpenRouter(default_cfg().openrouter, SecretStr(key))
+    return OpenRouterProvider(ModelRouter(get_engine(), client))
 
 
 @pytest.fixture

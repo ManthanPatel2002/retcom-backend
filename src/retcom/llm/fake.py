@@ -8,13 +8,13 @@ from __future__ import annotations
 import copy
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from retcom.llm.provider import LLMError, capabilities_of
+from retcom.llm.provider import LLMError
 from retcom.llm.types import (
-    Capabilities,
     Effort,
     StopReason,
     StreamEvent,
@@ -34,7 +34,11 @@ class FakeTurn:
     tool_calls: tuple[tuple[str, dict[str, Any]], ...] = ()
     stop_reason: StopReason | None = None  # default: tool_use when there are calls, else end_turn
     error: LLMError | None = None
-    usage: Usage = field(default_factory=lambda: Usage(input_tokens=100, output_tokens=20))
+    usage: Usage = field(
+        default_factory=lambda: Usage(
+            input_tokens=100, output_tokens=20, cost_usd=Decimal("0.0001")
+        )
+    )
 
 
 @dataclass
@@ -43,6 +47,7 @@ class Recorded:
     messages: list[dict[str, Any]]
     tools: list[str]
     effort: str
+    allow_tools: bool = True
 
 
 # A turn may be a callable that builds the turn from the request (for data-dependent answers).
@@ -67,10 +72,6 @@ class FakeProvider:
     def model(self) -> str:
         return self._model
 
-    @property
-    def capabilities(self) -> Capabilities:
-        return capabilities_of("claude-opus-5-5")
-
     async def stream_turn(
         self,
         *,
@@ -79,8 +80,11 @@ class FakeProvider:
         tools: Sequence[ToolSpec],
         effort: Effort,
         max_tokens: int,
+        allow_tools: bool = True,
     ) -> AsyncIterator[StreamEvent]:
-        rec = Recorded(system, copy.deepcopy(messages), [t.name for t in tools], effort)
+        rec = Recorded(
+            system, copy.deepcopy(messages), [t.name for t in tools], effort, allow_tools
+        )
         self.requests.append(rec)
         if not self._turns:
             raise LLMError("provider_error", "fake script exhausted")

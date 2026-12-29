@@ -1,4 +1,4 @@
-"""The provider interface the advisor orchestrator depends on, its errors, and the capabilities of each model."""
+"""The provider interface the advisor orchestrator depends on, and its errors."""
 
 from __future__ import annotations
 
@@ -7,10 +7,13 @@ from typing import Any, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-from retcom.llm.types import Capabilities, Effort, StreamEvent, ToolSpec, Usage
+from retcom.llm.types import Effort, StreamEvent, ToolSpec, Usage
 
 ErrorCode = Literal[
     "not_configured",
+    "auth",
+    "budget",  # today's request limit is used up
+    "no_model",  # no configured model is available right now
     "rate_limited",
     "overloaded",
     "connection",
@@ -37,9 +40,6 @@ class LLMProvider(Protocol):
     @property
     def model(self) -> str: ...
 
-    @property
-    def capabilities(self) -> Capabilities: ...
-
     def stream_turn(
         self,
         *,
@@ -48,8 +48,10 @@ class LLMProvider(Protocol):
         tools: Sequence[ToolSpec],
         effort: Effort,
         max_tokens: int,
+        allow_tools: bool = True,
     ) -> AsyncIterator[StreamEvent]:
-        """Yield text deltas, then exactly one ``TurnResult``. Raise ``LLMError`` on failure."""
+        """Yield text deltas, then exactly one ``TurnResult``. Raise ``LLMError`` on failure.
+        ``allow_tools=False`` keeps the tools described but asks for a written answer."""
         ...
 
     async def structured(
@@ -63,40 +65,3 @@ class LLMProvider(Protocol):
     ) -> tuple[M, Usage]:
         """One JSON answer validated against ``output``. Raise ``LLMError`` on failure."""
         ...
-
-
-# Static capability table. Unknown models get the conservative row (no strict tools, no fallback).
-_KNOWN: dict[str, Capabilities] = {
-    prefix: Capabilities(
-        tool_calling=True,
-        strict_tools=True,
-        structured_output=True,
-        streaming=True,
-        adaptive_thinking=True,
-        server_fallback=fallback,
-        max_context_tokens=1_000_000,
-    )
-    for prefix, fallback in (
-        ("claude-opus-5-5", True),
-        ("claude-opus-5", True),
-        ("claude-sonnet-5-5", True),
-        ("claude-fable-5", True),
-        ("claude-sonnet-5", False),
-        ("claude-haiku-5-5", False),
-    )
-}
-_CONSERVATIVE = Capabilities(
-    tool_calling=True,
-    strict_tools=False,
-    structured_output=False,
-    streaming=True,
-    adaptive_thinking=False,
-    server_fallback=False,
-    max_context_tokens=200_000,
-)
-
-
-def capabilities_of(model: str) -> Capabilities:
-    """Longest matching prefix wins, so ``claude-sonnet-5-5`` is not read as ``claude-sonnet-5``."""
-    best = max((p for p in _KNOWN if model == p or model.startswith(p + "-")), key=len, default="")
-    return _KNOWN[best] if best else _CONSERVATIVE

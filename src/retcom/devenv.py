@@ -132,7 +132,9 @@ def _ask(names: tuple[str, ...]) -> dict[str, str]:
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="python -m retcom.devenv", description=__doc__)
     p.add_argument(
-        "--ask-key", action="store_true", help="ask for ANTHROPIC_API_KEY (Ask Nakshatra)"
+        "--openrouter-key",
+        action="store_true",
+        help="ask for OPENROUTER_API_KEY (AI Advisor chat and research; kept in stock-market/.env)",
     )
     p.add_argument("--bls-key", action="store_true", help="ask for BLS_API_KEY (news calendar)")
     p.add_argument("--angel", action="store_true", help="ask for the four Angel One SmartAPI keys")
@@ -141,8 +143,8 @@ def main(argv: list[str] | None = None) -> None:
     bvals = dotenv_values(BACKEND_ENV) if BACKEND_ENV.exists() else {}
     mvals = dotenv_values(MARKET_ENV) if MARKET_ENV.exists() else {}
     b, m = derive(bvals, mvals)
-    if args.ask_key:
-        b.update(_ask(("ANTHROPIC_API_KEY",)))
+    if args.openrouter_key:
+        m.update(_ask(("OPENROUTER_API_KEY",)))
     if args.bls_key:
         m.update(_ask(("BLS_API_KEY",)))
     if args.angel:

@@ -1,19 +1,19 @@
 """Provider-neutral types for the advisor's LLM calls.
 
-The message history uses the Anthropic Messages format (role + content blocks). It is the only provider today, and
-the provider adapter owns any translation. Money here is the USD cost of API usage, in Decimal."""
+The message history is a list of roles with content blocks (text, tool_use, tool_result); the provider adapter
+translates it. Money here is the USD cost of API usage as the provider reports it, in Decimal."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel
-
-from retcom.llm.schema import strict_schema
+from retcom_market.llm.openrouter import strict_schema
 
 Effort = Literal["low", "medium", "high"]
-StopReason = Literal["end_turn", "tool_use", "max_tokens", "refusal", "pause_turn", "other"]
+StopReason = Literal["end_turn", "tool_use", "max_tokens", "refusal", "other"]
 
 
 @dataclass(frozen=True)
@@ -26,11 +26,13 @@ class ToolSpec:
 
     def to_api(self) -> dict[str, Any]:
         return {
-            "name": self.name,
-            "description": self.description,
-            "input_schema": strict_schema(self.input_model),
-            "strict": True,
-            "eager_input_streaming": True,
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "strict": True,
+                "parameters": strict_schema(self.input_model),
+            },
         }
 
 
@@ -46,13 +48,13 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_tokens: int = 0
-    cache_write_tokens: int = 0
+    cost_usd: Decimal = Decimal(0)
 
     def add(self, other: Usage) -> None:
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
         self.cache_read_tokens += other.cache_read_tokens
-        self.cache_write_tokens += other.cache_write_tokens
+        self.cost_usd += other.cost_usd
 
 
 @dataclass(frozen=True)
@@ -62,8 +64,7 @@ class TextDelta:
 
 @dataclass(frozen=True)
 class TurnResult:
-    """The end of one model call. ``assistant_content`` must be appended to the history unchanged
-    (it can hold thinking and fallback blocks that the API checks on the next call)."""
+    """The end of one model call. ``assistant_content`` goes back into the history unchanged."""
 
     stop_reason: StopReason
     assistant_content: list[Any]
@@ -77,17 +78,6 @@ StreamEvent = TextDelta | TurnResult
 
 
 @dataclass(frozen=True)
-class Capabilities:
-    tool_calling: bool
-    strict_tools: bool
-    structured_output: bool
-    streaming: bool
-    adaptive_thinking: bool
-    server_fallback: bool
-    max_context_tokens: int
-
-
-@dataclass(frozen=True)
 class ToolOutcome:
     """Our answer to one tool call: JSON text for the model, ``is_error`` for failures."""
 
@@ -98,7 +88,7 @@ class ToolOutcome:
 
 @dataclass
 class Transcript:
-    """Messages of one chat turn's loop, in API format; append-only."""
+    """Messages of one chat turn's loop, as neutral content blocks; append-only."""
 
     messages: list[dict[str, Any]] = field(default_factory=list)
 

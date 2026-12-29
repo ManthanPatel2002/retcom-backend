@@ -85,10 +85,13 @@
 - 2026-12-28: `/api/v1/research/sessions` (`research_api/`): start (202, one key per click), current, history, detail,
   events, cancel, retry. Writes: admin, CSRF, 6/min, audited. The work runs in the stock-market worker. The option chain
   loader moved to `retcom_market.specialists.loaders` (chat tools import it from there).
+- 2026-12-29: OpenRouter replaces the Anthropic SDK (`llm/openrouter_provider.py` on `retcom_market.llm`; key only in
+  `stock-market/.env`). Ask merged into the chat: `POST /advisor/chat` takes `rec_id` (tool `get_idea`), `/advisor/ask*` is
+  gone. `advisor_chat/privacy.py` is the only gate to the model. `app.ask_log` stays (empty, no longer written).
 ## Next
+- Drop `app.ask_log` with the next migration, if wanted. Deploy branch: regenerate the hashed lockfiles after merging main.
 - Manual research: deploy together with stock-market migration 0014 (without it the endpoints answer 503).
-- Advisor chat (needs approval): set ANTHROPIC_API_KEY; apply 0011 to the live DB after the M1–E deploy; run the
-  live-model evaluation (≤ $3); push/merge feat/advisor-chat. Metrics are per process (reset on restart).
+- Advisor chat: full live-model evaluation (`-m llm_eval`, uses daily requests). Metrics are per process (reset on restart).
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
   `UPDATE_CONTRACTS=1 pytest tests/paper/test_paper_funds_contract.py` and copy the fixture to the frontend.
 - Milestones M1/B/C/D: merge/deploy (user decision).
