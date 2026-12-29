@@ -11,21 +11,19 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from retcom_market.advisor.indicators import Bar
-from retcom_market.advisor.options import Chain, Quote, Strike
 from retcom_market.hist import db as hdb
 from retcom_market.md import bus
 from retcom_market.md import db as mdb
 from retcom_market.news import db as ndb
 from retcom_market.specialists.inputs import (
     IST,
-    ChainInput,
     EventItem,
     FundamentalsInput,
     NewsInput,
@@ -286,53 +284,6 @@ def news(
         items=items,
         events=events,
         snapshot_id=f"news:{symbol or 'all'}:{now.replace(second=0, microsecond=0).isoformat()}",
-    )
-
-
-# ── option chain ────────────────────────────────────────────────────────────────────────────────
-def option_chain(db: Session, underlying: str, now: datetime) -> ChainInput | None:
-    cs = mdb.ChainSnapshot
-    ts = db.scalar(select(func.max(cs.ts)).where(cs.underlying == underlying, cs.ts <= now))
-    if ts is None:
-        return None
-    rows = db.scalars(select(cs).where(cs.underlying == underlying, cs.ts == ts)).all()
-    expiry = min(r.expiry for r in rows)
-    rows = [r for r in rows if r.expiry == expiry]
-    inst = mdb.Instrument
-    lot = db.scalar(select(inst.lot_size).where(inst.token.in_([r.token for r in rows])).limit(1))
-    spot = next((r.underlying_px for r in rows if r.underlying_px), None)
-    if not lot or spot is None or spot <= 0:
-        return None
-    by_strike: dict[Decimal, dict[str, Quote]] = {}
-    for r in rows:
-        by_strike.setdefault(r.strike, {})[r.opt] = Quote(
-            bid=r.bid or Decimal(0),
-            ask=r.ask or Decimal(0),
-            oi=int(r.oi),
-            oi_change=0,
-            volume=int(r.volume),
-            iv=None if r.iv is None else r.iv * 100,
-        )
-    strikes = tuple(
-        Strike(strike=k, call=v["CE"], put=v["PE"])
-        for k, v in sorted(by_strike.items())
-        if "CE" in v and "PE" in v
-    )
-    if not strikes:
-        return None
-    is_index = bool(
-        db.scalar(
-            select(inst.is_index_underlying).where(inst.token.in_([r.token for r in rows])).limit(1)
-        )
-    )
-    chain = Chain(
-        underlying=underlying, spot=spot, lot_size=int(lot), strikes=strikes, is_index=is_index
-    )
-    return ChainInput(
-        chain=chain,
-        expiry=expiry,
-        fetched_at=ts,
-        snapshot_id=f"chain:{underlying}:{ts.astimezone(UTC).isoformat()}",
     )
 
 

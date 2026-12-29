@@ -24,6 +24,7 @@ from retcom_market.md import db as mdb
 from retcom_market.specialists import config as scfg
 from retcom_market.specialists import news, options
 from retcom_market.specialists.inputs import IST
+from retcom_market.specialists.loaders import option_chain
 from retcom_market.strategies.data import FUND_FILE
 from retcom_market.validation import calc
 from retcom_market.validation.engine import validate
@@ -225,7 +226,7 @@ async def plan_options(a: OptionsIn, ctx: ToolContext) -> ToolResult:
     if capital is None and a.budget_inr is None:
         raise ToolError("no_data", "No paper account found; give budget_inr.")
     req = request(ctx, a.underlying, "swing")
-    res = options.run(req, data.option_chain(ctx.db, a.underlying, ctx.now), scfg.get())
+    res = options.run(req, option_chain(ctx.db, a.underlying, ctx.now), scfg.get())
     prefs = ctx.extras.get("preferences")
     p = options_plan.build(
         a.underlying,

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from retcom_market.rag.models import Evidence, SearchQuery, SearchResult
+from retcom_market.specialists.loaders import option_chain
 from sqlalchemy.orm import Session
 
 from retcom.advisor_chat import tools
@@ -365,8 +366,6 @@ def test_option_chain_from_snapshots(db: Session) -> None:
 
     from retcom_market.md import db as mdb
 
-    from retcom.advisor_chat.tools import data
-
     ts = seed.NOW - timedelta(minutes=2)
     exp = date(2026, 12, 29)
     with Session(get_engine()) as s:
@@ -413,7 +412,7 @@ def test_option_chain_from_snapshots(db: Session) -> None:
                     )
                 )
         s.commit()
-    ch = data.option_chain(db, "TESTCO", seed.NOW)
+    ch = option_chain(db, "TESTCO", seed.NOW)
     assert ch is not None and len(ch.chain.strikes) == 5 and ch.chain.lot_size == 500
     assert ch.expiry == exp and ch.snapshot_id.startswith("chain:TESTCO:")
     assert ch.chain.strikes[0].call.iv == D("22.000000")

@@ -9,6 +9,7 @@ from pydantic import Field
 from retcom_market.specialists import config as scfg
 from retcom_market.specialists import fundamental, fundtech, news, options, technical
 from retcom_market.specialists.contract import SpecialistResult
+from retcom_market.specialists.loaders import option_chain
 
 from retcom.advisor_chat.tools import data
 from retcom.advisor_chat.tools.base import Tool, ToolContext, ToolInput, ToolResult, register
@@ -77,7 +78,7 @@ class ChainIn(ToolInput):
 
 async def get_option_chain(a: ChainIn, ctx: ToolContext) -> ToolResult:
     req = request(ctx, a.underlying, "swing")
-    ci = data.option_chain(ctx.db, a.underlying, ctx.now)
+    ci = option_chain(ctx.db, a.underlying, ctx.now)
     return from_specialist("get_option_chain", options.run(req, ci, scfg.get()))
 
 

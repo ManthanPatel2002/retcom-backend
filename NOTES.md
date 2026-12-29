@@ -81,7 +81,11 @@
   per-process metrics (admin GET /advisor/metrics), readiness GET /advisor/health (database, chat tables, Redis hard),
   one `advisor_turn` JSON log line per turn (ids and counts, never the text). Redis down → 503, fail closed.
   Runbook: docs/advisor-chat/RUNBOOK.md.
+- 2026-12-28: `/api/v1/research/sessions` (`research_api/`): start (202, one key per click), current, history, detail,
+  events, cancel, retry. Writes: admin, CSRF, 6/min, audited. The work runs in the stock-market worker. The option chain
+  loader moved to `retcom_market.specialists.loaders` (chat tools import it from there).
 ## Next
+- Manual research: deploy together with stock-market migration 0014 (without it the endpoints answer 503).
 - Advisor chat (needs approval): set ANTHROPIC_API_KEY; apply 0011 to the live DB after the M1–E deploy; run the
   live-model evaluation (≤ $3); push/merge feat/advisor-chat. Metrics are per process (reset on restart).
 - Milestone E: decide whether Docker/CI install from requirements.lock (T-04). After a deliberate funds change:
