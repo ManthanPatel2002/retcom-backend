@@ -16,7 +16,15 @@ from sqlalchemy import select, text
 
 from retcom.db import get_engine
 from retcom.paper import models as M
-from retcom.paper.service import CMD_STREAM, COMMAND_FAILED, PaperService, reply_key
+from retcom.paper.service import (
+    CMD_MAX_AGE_S,
+    CMD_STREAM,
+    COMMAND_FAILED,
+    EXPIRED,
+    REPLY_TIMEOUT_S,
+    PaperService,
+    reply_key,
+)
 
 from .test_paper_core import loader
 
@@ -174,7 +182,7 @@ def test_service_end_to_end_and_warm_start(clean_paper: None) -> None:
     svc.wall_fn = time.time
     assert json.loads(r.lists[reply_key("rid-old00001")][0]) == {
         "ok": False,
-        "error": "request expired",
+        "error": EXPIRED,
     }
     assert any('"kind":"fill"' in m for m in r.published["paper:ev:u1-main"])
     # every published event is contract paper-event.v1 (Milestone D)
@@ -229,3 +237,15 @@ def test_one_failing_request_does_not_stop_the_others(
         "error": COMMAND_FAILED,
     }
     assert json.loads(r.lists[reply_key("rid-good0001")][0])["ok"] is True
+
+
+def test_a_command_the_caller_gave_up_on_is_never_executed(clean_paper: None) -> None:
+    """RQA-0032: the API answered "not responding" after REPLY_TIMEOUT_S; the engine wakes up later."""
+    assert CMD_MAX_AGE_S < REPLY_TIMEOUT_S
+    svc, r = make()
+    c = {"op": "open_account", "account_id": "u1-main", "capital": "500000"}
+    r.add(CMD_STREAM, envelope("rid-late0001", c))
+    svc.wall_fn = lambda: time.time() + REPLY_TIMEOUT_S
+    asyncio.run(svc.step())
+    assert json.loads(r.lists[reply_key("rid-late0001")][0]) == {"ok": False, "error": EXPIRED}
+    assert svc.core.engine.accounts == {}

@@ -15,9 +15,8 @@ from pydantic import TypeAdapter
 
 from retcom.config import get_settings
 from retcom.paper.commands import Command, Envelope
-from retcom.paper.service import CMD_STREAM, reply_key
+from retcom.paper.service import CMD_STREAM, REPLY_TIMEOUT_S, reply_key
 
-REPLY_TIMEOUT_S = 5
 _cmd_adapter: TypeAdapter[Any] = TypeAdapter(Command)
 
 
@@ -47,11 +46,14 @@ class RedisBridge:
     async def send(self, cmd: dict[str, Any]) -> dict[str, Any]:
         rid = uuid.uuid4().hex
         env = Envelope(rid=rid, cmd=_cmd_adapter.validate_python(cmd))
-        await self.r.xadd(CMD_STREAM, {"c": env.model_dump_json()}, maxlen=10_000, approximate=True)
+        # exclude_unset: the engine must see which fields were sent (SetLimits).
+        raw = env.model_dump_json(exclude_unset=True)
+        await self.r.xadd(CMD_STREAM, {"c": raw}, maxlen=10_000, approximate=True)
         got = await self.r.blpop([reply_key(rid)], timeout=REPLY_TIMEOUT_S)
         if got is None:
             raise HTTPException(
-                status.HTTP_503_SERVICE_UNAVAILABLE, "Paper engine is not responding. Try again."
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "Paper engine is not responding. Check your orders before you try again.",
             )
         body = json.loads(got[1])
         if not body.get("ok"):

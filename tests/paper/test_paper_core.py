@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from pydantic import ValidationError
+from retcom_market.sim.engine import AccountLimits
 from retcom_market.sim.rules import IST, load_rules
 from retcom_market.sim.types import (
     Exchange,
@@ -289,3 +290,35 @@ def test_internal_order_error_is_logged_and_contained(
     assert core.engine.orders[str(good)].status is OrderStatus.FILLED
     assert "u1-main" in core.drain()[1]  # the rejection is saved
     assert str(bad) in caplog.text and "u1-main" not in caplog.text
+
+
+def limits(core: PaperCore, **fields: Any) -> AccountLimits:
+    core.apply(cmd({"op": "limits", "account_id": "u1-main", **fields}), at(10, 0))
+    return core.engine.limits["u1-main"]
+
+
+def test_saving_one_limit_keeps_the_others(core: PaperCore) -> None:
+    """RQA-0006: saving a daily loss limit switched the kill switch off."""
+    limits(core, kill_switch=True, max_order_value="1000", max_open_orders=5)
+    got = limits(core, daily_loss_limit="5000")
+    assert got == AccountLimits(D("1000"), 5, D("5000"), True)
+    got = limits(core, daily_loss_limit=None, kill_switch=False)  # null removes a limit
+    assert got == AccountLimits(D("1000"), 5, None, False)
+
+
+def test_saving_limits_does_not_lift_a_loss_limit_that_was_hit(core: PaperCore) -> None:
+    core.engine.limits["u1-main"].loss_breached_at = at(9, 30)
+    assert limits(core, daily_loss_limit="9000").loss_breached_at == at(9, 30)
+    assert place(core)["status"] == "REJECTED"
+
+
+@pytest.mark.parametrize("tag", ["AUTO", "AUTO_RMS", "TARGET", "STOP", "STOPx"])
+def test_a_client_cannot_use_the_engine_tags(core: PaperCore, tag: str) -> None:
+    """These tags pass the kill switch and the loss limit, so only the engine may set them."""
+    limits(core, kill_switch=True)
+    with pytest.raises(ValidationError, match="reserved"):
+        place(core, tag=tag)
+
+
+def test_the_auto_trader_tag_still_works(core: PaperCore) -> None:
+    assert place(core, tag="auto:close")["status"] == "FILLED"

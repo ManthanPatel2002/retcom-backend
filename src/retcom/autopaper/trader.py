@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from retcom.autopaper.models import AutoTrade
 from retcom.paper import models as PM
-from retcom.paper.service import CMD_STREAM, reply_key
+from retcom.paper.service import CMD_STREAM, REPLY_TIMEOUT_S, reply_key
 from retcom.prefs.models import UserSettings
 from retcom.system import events as E
 from retcom.system.health import market_now
@@ -50,7 +50,6 @@ CAPITAL = Decimal(500000)  # = advisor risk.toml capital_inr, so pick quantities
 ACCOUNT_NAME = "Nakshatra Auto"
 MAX_ATTEMPTS = 5
 LOOKBACK = timedelta(days=3)
-REPLY_TIMEOUT_S = 5
 ACTIVE = frozenset({"OPEN", "TRIGGER_PENDING", "PARTIAL", "AMO"})
 DERIV_EXCHANGE = {"NSE": "NFO", "BSE": "BFO", "MCX": "MCX"}
 
@@ -140,7 +139,8 @@ class StreamSender:
 
         rid = uuid.uuid4().hex
         env = Envelope(rid=rid, cmd=_cmd_adapter.validate_python(cmd))
-        await self.r.xadd(CMD_STREAM, {"c": env.model_dump_json()}, maxlen=10_000, approximate=True)
+        raw = env.model_dump_json(exclude_unset=True)
+        await self.r.xadd(CMD_STREAM, {"c": raw}, maxlen=10_000, approximate=True)
         got = await self.r.blpop([reply_key(rid)], timeout=REPLY_TIMEOUT_S)
         if got is None:
             return {"ok": False, "error": "paper engine did not reply"}

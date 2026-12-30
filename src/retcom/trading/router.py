@@ -161,7 +161,9 @@ async def set_limits(
 ) -> dict[str, Any]:
     own_account(db, user, account_id)
     return await bridge.send(
-        {"op": "limits", "account_id": account_id, **body.model_dump(mode="json")}
+        # Only the fields the client sent: the engine keeps the other limits as they are.
+        {"op": "limits", "account_id": account_id}
+        | body.model_dump(mode="json", exclude_unset=True)
     )
 
 

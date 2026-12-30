@@ -88,6 +88,7 @@
 - 2026-12-29: OpenRouter replaces the Anthropic SDK (`llm/openrouter_provider.py` on `retcom_market.llm`; key only in
   `stock-market/.env`). Ask merged into the chat: `POST /advisor/chat` takes `rec_id` (tool `get_idea`), `/advisor/ask*` is
   gone. `advisor_chat/privacy.py` is the only gate to the model. `app.ask_log` stays (empty, no longer written).
+- 2026-12-30 (branch `fix/p1-defects`, QA RQA-0006, 0012, 0015, 0016, 0032): limits change only the fields that are sent (`null` removes one), and a daily loss limit that was hit stays hit. The engine drops requests older than 4 s, less than the API waits (5 s), so an answer "not responding" is never executed later. Tags starting with AUTO, TARGET or STOP are refused from clients: they pass the kill switch. stock-market `sim/engine.py`: open delivery and option buys reserve their cash; a waiting exit counts against the position; targets and stops shrink with the position; waiting and after-market orders are checked again before they fill.
 - 2026-12-29 (branch `fix/paper-engine-outage`, QA RQA-0011, 0013, 0014): one user could stop paper trading for everyone. stock-market `sim/engine.py`: a combined basket needs the shares for delivery sells and the cash for delivery buys; a changed order passes the same checks as a new one (only a lower quantity is always allowed). Here: an unexpected error stops one order or one request, never the whole step. Needs both repos merged together, then a restart of `retcom-paper`.
 
 ## Next

@@ -37,7 +37,10 @@ from retcom.paper.core import Clock, CommandError, PaperCore, funds
 log = logging.getLogger(__name__)
 
 CMD_STREAM = "paper:cmd"
-CMD_MAX_AGE_S = 30
+REPLY_TIMEOUT_S = 5  # how long the API and the auto trader wait for a reply
+# Shorter than the wait: a command the caller has given up on is never executed afterwards.
+CMD_MAX_AGE_S = REPLY_TIMEOUT_S - 1
+EXPIRED = "The paper engine was busy, so nothing was done. Try again."
 COMMAND_FAILED = "The request could not be completed. Check your orders before you try again."
 TICK_BATCH = 500
 WANT_CLIENT = "paper-engine"
@@ -174,7 +177,7 @@ class PaperService:
             return "", {}
         age_s = self.wall_fn() - int(eid.split("-")[0]) / 1000
         if age_s > CMD_MAX_AGE_S:
-            return env.rid, {"ok": False, "error": "request expired"}
+            return env.rid, {"ok": False, "error": EXPIRED}
         try:
             return env.rid, {"ok": True, "data": self.core.apply(env.cmd, now)}
         except CommandError as e:

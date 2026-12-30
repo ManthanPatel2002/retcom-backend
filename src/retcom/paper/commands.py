@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from retcom_market.sim.engine import Exits, OrderRequest
 from retcom_market.sim.types import OrderType, Product, Side, Validity
 
@@ -28,6 +28,9 @@ class ExitsIn(_Strict):
     trail: Price | None = None
 
 
+ENGINE_TAGS = ("AUTO", "TARGET", "STOP")
+
+
 class OrderIn(_Strict):
     token: Token
     side: Side
@@ -41,6 +44,15 @@ class OrderIn(_Strict):
     exits: ExitsIn | None = None
     tag: str = Field(default="", max_length=40, pattern=r"^[A-Za-z0-9_:.-]*$")
     amo: bool = False
+
+    @field_validator("tag")
+    @classmethod
+    def _not_an_engine_tag(cls, v: str) -> str:
+        """The engine trusts its own exits and square-offs: they pass the kill switch and the loss
+        limit. A client must not be able to ask for that."""
+        if v.startswith(ENGINE_TAGS):
+            raise ValueError("this tag is reserved for the engine")
+        return v
 
     def to_request(self, account_id: str, client_key: str | None) -> OrderRequest:
         ex = self.exits
@@ -141,6 +153,8 @@ class AddFunds(_Strict):
 
 
 class SetLimits(_Strict):
+    """Only the fields that are sent change; ``null`` removes a limit."""
+
     op: Literal["limits"]
     account_id: AccountId
     max_order_value: Money | None = None

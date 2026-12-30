@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -184,9 +184,10 @@ class PaperCore:
             e.post_cash(cmd.account_id, now, Entry.DEPOSIT, cmd.amount, "virtual funds added")
             return {"cash": str(e.accounts[cmd.account_id].cash)}
         if isinstance(cmd, C.SetLimits):
-            e.limits[cmd.account_id] = AccountLimits(
-                cmd.max_order_value, cmd.max_open_orders, cmd.daily_loss_limit, cmd.kill_switch
-            )
+            # Change only what was sent. The rest stays, also a daily loss limit that was hit.
+            sent = {k: getattr(cmd, k) for k in cmd.model_fields_set - {"op", "account_id"}}
+            old = e.limits.get(cmd.account_id, AccountLimits())
+            e.limits[cmd.account_id] = replace(old, **sent)
             self.dirty.add(cmd.account_id)
             return {"ok": True}
         raise CommandError("unsupported command")
