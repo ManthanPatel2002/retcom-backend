@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import date, datetime, time
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -12,12 +13,15 @@ from retcom_market.sim.types import (
     Instrument,
     Kind,
     Level,
+    Order,
+    OrderStatus,
     Product,
     Quote,
     Settlement,
 )
 
 from retcom.paper import commands as C
+from retcom.paper import core as core_module
 from retcom.paper.core import CommandError, PaperCore, funds
 
 D = Decimal
@@ -246,3 +250,42 @@ def test_tokens_in_use_includes_underlyings(core: PaperCore) -> None:
         at(10, 0),
     )
     assert {"35001", "26000"} <= core.tokens_in_use()
+
+
+def test_uncovered_delivery_sells_do_not_reach_other_accounts(core: PaperCore) -> None:
+    leg = {"token": "2885", "side": "SELL", "qty": 5, "product": "CNC"}
+    r = core.apply(
+        cmd({"op": "basket", "account_id": "u1-main", "orders": [leg], "combined": True}),
+        at(10, 1),
+    )
+    assert [o["status"] for o in r["orders"]] == ["REJECTED"]
+    place(core, qty=5, product="CNC")
+    o = place(core, side="SELL", qty=5, product="CNC", order_type="LIMIT", price="1050")
+    change = {"op": "modify", "account_id": "u1-main", "order_id": o["order_id"], "qty": 10}
+    with pytest.raises(CommandError, match="holdings"):
+        core.apply(cmd(change), at(10, 1))
+    core.on_quote(q("2885", "1051", at(10, 2)), at(10, 2))
+    assert core.engine.accounts["u1-main"].holdings["2885"].qty == 0
+    assert place(core, acct="u2-main")["status"] == "FILLED"
+
+
+def test_internal_order_error_is_logged_and_contained(
+    core: PaperCore, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    bad = place(core, order_type="LIMIT", price="990")["order_id"]
+    good = place(core, acct="u2-main", order_type="LIMIT", price="990")["order_id"]
+    real = core.engine._fill
+
+    def fill(o: Order, *a: Any) -> Any:
+        if o.id == bad:
+            raise ValueError("planted")
+        return real(o, *a)
+
+    monkeypatch.setattr(core.engine, "_fill", fill)
+    monkeypatch.setattr(core_module.log, "disabled", False)  # the test migrations switch it off
+    core.drain()
+    core.on_quote(q("2885", "989", at(10, 2)), at(10, 2))
+    assert core.engine.orders[str(bad)].status is OrderStatus.REJECTED
+    assert core.engine.orders[str(good)].status is OrderStatus.FILLED
+    assert "u1-main" in core.drain()[1]  # the rejection is saved
+    assert str(bad) in caplog.text and "u1-main" not in caplog.text

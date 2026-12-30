@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 
 CMD_STREAM = "paper:cmd"
 CMD_MAX_AGE_S = 30
+COMMAND_FAILED = "The request could not be completed. Check your orders before you try again."
 TICK_BATCH = 500
 WANT_CLIENT = "paper-engine"
 
@@ -178,6 +179,9 @@ class PaperService:
             return env.rid, {"ok": True, "data": self.core.apply(env.cmd, now)}
         except CommandError as e:
             return env.rid, {"ok": False, "error": str(e)[:200]}
+        except Exception:  # one bad request must not stop the step for every other account
+            log.exception("paper command %s failed", type(env.cmd).__name__)
+            return env.rid, {"ok": False, "error": COMMAND_FAILED}
 
     async def _update_want(self) -> None:
         e = self.core.engine

@@ -88,6 +88,8 @@
 - 2026-12-29: OpenRouter replaces the Anthropic SDK (`llm/openrouter_provider.py` on `retcom_market.llm`; key only in
   `stock-market/.env`). Ask merged into the chat: `POST /advisor/chat` takes `rec_id` (tool `get_idea`), `/advisor/ask*` is
   gone. `advisor_chat/privacy.py` is the only gate to the model. `app.ask_log` stays (empty, no longer written).
+- 2026-12-29 (branch `fix/paper-engine-outage`, QA RQA-0011, 0013, 0014): one user could stop paper trading for everyone. stock-market `sim/engine.py`: a combined basket needs the shares for delivery sells and the cash for delivery buys; a changed order passes the same checks as a new one (only a lower quantity is always allowed). Here: an unexpected error stops one order or one request, never the whole step. Needs both repos merged together, then a restart of `retcom-paper`.
+
 ## Next
 - Drop `app.ask_log` with the next migration, if wanted. Deploy branch: regenerate the hashed lockfiles after merging main.
 - Manual research: deploy together with stock-market migration 0014 (without it the endpoints answer 503).

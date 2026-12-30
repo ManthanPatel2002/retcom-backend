@@ -11,6 +11,7 @@ Daily clock (IST), on trading days:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -25,6 +26,8 @@ from retcom_market.sim.types import Exchange, Instrument, Kind, Order, Product, 
 from retcom.paper import commands as C
 from retcom.paper.contracts import plain
 
+log = logging.getLogger(__name__)
+
 SOD = time(8, 55)
 EOD = time(23, 58)
 InstrumentLoader = Callable[[Iterable[str]], list[Instrument]]
@@ -32,6 +35,11 @@ InstrumentLoader = Callable[[Iterable[str]], list[Instrument]]
 
 class CommandError(Exception):
     """User-facing, safe message."""
+
+
+def _order_error(o: Order, e: Exception) -> None:
+    """The engine stops this one order; the account id stays out of the log."""
+    log.error("order %s stopped by an internal error", o.id, exc_info=e)
 
 
 @dataclass
@@ -64,7 +72,7 @@ class PaperCore:
     unloaded_quotes: dict[str, Quote] = field(default_factory=dict)  # <= subscription budget
 
     def __post_init__(self) -> None:
-        self.engine = Engine(self.rules)
+        self.engine = Engine(self.rules, on_order_error=_order_error)
 
     # ------------------------------------------------------------------ instruments
     def ensure_instruments(self, tokens: Iterable[str]) -> None:

@@ -16,7 +16,7 @@ from sqlalchemy import select, text
 
 from retcom.db import get_engine
 from retcom.paper import models as M
-from retcom.paper.service import CMD_STREAM, PaperService, reply_key
+from retcom.paper.service import CMD_STREAM, COMMAND_FAILED, PaperService, reply_key
 
 from .test_paper_core import loader
 
@@ -203,3 +203,29 @@ def test_service_end_to_end_and_warm_start(clean_paper: None) -> None:
     assert svc2.cmd_id == svc.cmd_id
     open_id = next(k for k, v in orders.items() if v == "OPEN")
     assert svc2.core.engine.orders[open_id].price == D("990")
+
+
+def test_one_failing_request_does_not_stop_the_others(
+    clean_paper: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    svc, r = make()
+    for i, acc in enumerate(("u1-main", "u2-main")):
+        c = {"op": "open_account", "account_id": acc, "capital": "500000"}
+        r.add(CMD_STREAM, envelope(f"rid-open000{i}", c))
+    asyncio.run(svc.step())
+    real = svc.core.engine.cancel_all
+
+    def cancel_all(account_id: str, now: datetime) -> int:
+        if account_id == "u1-main":
+            raise ValueError("planted secret detail")
+        return real(account_id, now)
+
+    monkeypatch.setattr(svc.core.engine, "cancel_all", cancel_all)
+    r.add(CMD_STREAM, envelope("rid-bad00001", {"op": "cancel_all", "account_id": "u1-main"}))
+    r.add(CMD_STREAM, envelope("rid-good0001", {"op": "cancel_all", "account_id": "u2-main"}))
+    asyncio.run(svc.step())
+    assert json.loads(r.lists[reply_key("rid-bad00001")][0]) == {
+        "ok": False,
+        "error": COMMAND_FAILED,
+    }
+    assert json.loads(r.lists[reply_key("rid-good0001")][0])["ok"] is True
